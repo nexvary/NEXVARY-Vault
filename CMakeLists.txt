@@ -24,8 +24,15 @@ target_link_libraries(windows_session PUBLIC Qt6::Widgets PRIVATE wtsapi32)
 qt_add_executable(NEXVARYVault WIN32 src/main.cpp)
 target_link_libraries(NEXVARYVault PRIVATE password_generator windows_session)
 
+add_library(vault_session STATIC src/vault_session.cpp)
+target_include_directories(vault_session PUBLIC src)
+
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(vault_session_test tests/vault_session_test.cpp)
+    target_link_libraries(vault_session_test PRIVATE vault_session)
+    add_test(NAME vault_session COMMAND vault_session_test)
+
     add_executable(password_generator_test tests/password_generator_test.cpp)
     target_link_libraries(password_generator_test PRIVATE password_generator)
     add_test(NAME password_generator COMMAND password_generator_test)
