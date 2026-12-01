@@ -236,7 +236,9 @@ int main(int argc, char* argv[])
         if (vaultSession.isUnlocked() || !result->text().isEmpty() || copy->isEnabled()) {
             return 1;
         }
-        return vaultSession.open(path, master) && vaultSession.search().size() == 1 ? 0 : 1;
+        const bool reopened = vaultSession.open(path, master) && vaultSession.search().size() == 1;
+        vaultSession.lock();
+        return reopened ? 0 : 1;
     }
     return application.exec();
 }

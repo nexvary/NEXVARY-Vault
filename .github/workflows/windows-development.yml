@@ -25,7 +25,10 @@ jobs:
             Invoke-WebRequest "https://raw.githubusercontent.com/qt/qtbase/v6.8.3/LICENSES/$license" -OutFile "build/qt-licenses/$license"
           }
       - name: Configure and build
+        env:
+          VCPKG_FORCE_SYSTEM_BINARIES: '1'
         run: |
+          Get-Command cmake, ninja | Select-Object Name, Source
           "NEXVARY Vault source: https://github.com/nexvary/NEXVARY-Vault/tree/$(git rev-parse HEAD)" |
             Set-Content build/SOURCE-REVISION.txt -Encoding ascii
           $toolchain = Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake'
