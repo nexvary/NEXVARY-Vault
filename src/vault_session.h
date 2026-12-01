@@ -60,6 +60,7 @@ private:
     // A provider commits mutations atomically, leaving its active state
     // unchanged on failure. List results never include saved passwords.
     virtual bool open(const std::filesystem::path& path, const Secret& masterPassword) = 0;
+    // Never replace an existing file when creating a vault.
     virtual bool create(const std::filesystem::path& path, const Secret& masterPassword) = 0;
     virtual void close() noexcept = 0;
     virtual std::vector<Account> accounts() const = 0;
@@ -74,6 +75,7 @@ private:
     virtual std::optional<Secret> readPassword(AccountId id) = 0;
 };
 
+// Use on a single owning thread. Only the prompt may run a nested event loop.
 class VaultSession final {
 public:
     using Prompt = std::function<std::optional<Secret>(AccountId, SecretAction)>;

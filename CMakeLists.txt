@@ -27,11 +27,18 @@ target_link_libraries(NEXVARYVault PRIVATE password_generator windows_session)
 add_library(vault_session STATIC src/vault_session.cpp)
 target_include_directories(vault_session PUBLIC src)
 
+add_library(vault_page STATIC src/vault_page.cpp)
+target_link_libraries(vault_page PUBLIC vault_session Qt6::Widgets)
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(vault_session_test tests/vault_session_test.cpp)
     target_link_libraries(vault_session_test PRIVATE vault_session)
     add_test(NAME vault_session COMMAND vault_session_test)
+    add_executable(vault_page_test tests/vault_page_test.cpp)
+    target_link_libraries(vault_page_test PRIVATE vault_page)
+    add_test(NAME vault_page COMMAND vault_page_test)
+    set_tests_properties(vault_page PROPERTIES TIMEOUT 20)
 
     add_executable(password_generator_test tests/password_generator_test.cpp)
     target_link_libraries(password_generator_test PRIVATE password_generator)
