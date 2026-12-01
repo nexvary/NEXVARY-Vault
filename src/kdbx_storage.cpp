@@ -120,6 +120,8 @@ QByteArray readEncrypted(const QString& path)
 
 QByteArray encode(Database& db)
 {
+    // KeePassXC recalculates the minimum version when the header sets a KDF.
+    db.setFormatVersion(KeePass2::FILE_VERSION_4_1);
     QBuffer output;
     Kdbx4Writer writer;
     if (!output.open(QIODevice::WriteOnly) || !writer.writeDatabase(&output, &db)
@@ -254,7 +256,6 @@ bool KdbxStorage::create(const std::filesystem::path& path, const Secret& passwo
     }
     next->db = std::make_unique<Database>();
     auto& db = *next->db;
-    db.setFormatVersion(KeePass2::FILE_VERSION_4_1);
     db.setCipher(KeePass2::CIPHER_AES256);
     db.setCompressionAlgorithm(Database::CompressionNone);
     db.rootGroup()->setUuid(QUuid::createUuid());

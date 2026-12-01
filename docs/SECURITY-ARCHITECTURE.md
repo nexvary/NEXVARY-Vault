@@ -1,6 +1,6 @@
 # Security architecture — design draft
 
-**Status:** Proposed only. No architecture is implemented or independently audited.
+**Status:** The threat model below guides the implementation. The current development build uses the [KDBX 4.1 profile documented in the development guide](DEVELOPMENT-BUILD.md). Independent audit is pending.
 
 ## Threat boundaries
 1. Offline possession of a stolen vault file or removable USB device.
