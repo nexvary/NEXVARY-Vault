@@ -1,4 +1,5 @@
 #include "password_generator.h"
+#include "windows_session.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -6,7 +7,6 @@
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QLabel>
-#include <QLineEdit>
 #include <QPalette>
 #include <QPushButton>
 #include <QSpinBox>
@@ -14,7 +14,9 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
-#include <algorithm>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wtsapi32.h>
 
 int main(int argc, char* argv[])
 {
@@ -22,7 +24,16 @@ int main(int argc, char* argv[])
     QApplication::setStyle(QStringLiteral("Fusion"));
     const QPalette light = application.palette();
 
-    QWidget window;
+    QLabel* result = nullptr;
+    QLabel* status = nullptr;
+    QPushButton* copy = nullptr;
+    QTimer lifetime;
+    vault::WindowsSession window([&] {
+        lifetime.stop();
+        result->clear();
+        copy->setEnabled(false);
+        status->clear();
+    });
     window.setWindowTitle(QStringLiteral("NEXVARY Vault"));
     window.setMinimumWidth(420);
 
@@ -62,22 +73,36 @@ int main(int argc, char* argv[])
     generate->setIcon(window.style()->standardIcon(QStyle::SP_BrowserReload));
     layout->addWidget(generate);
 
-    auto* result = new QLineEdit(&window);
-    result->setReadOnly(true);
+    result = new QLabel(&window);
+    result->setFrameShape(QFrame::StyledPanel);
+    result->setMinimumHeight(38);
+    result->setMargin(8);
+    result->setWordWrap(true);
+    result->setTextFormat(Qt::PlainText);
+    result->setTextInteractionFlags(Qt::NoTextInteraction);
     result->setLayoutDirection(Qt::LeftToRight);
     result->setAlignment(Qt::AlignLeft);
     result->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     layout->addWidget(result);
 
-    auto* status = new QLabel(&window);
+    copy = new QPushButton(&window);
+    copy->setIcon(window.style()->standardIcon(QStyle::SP_DialogApplyButton));
+    copy->setEnabled(false);
+    layout->addWidget(copy);
+
+    status = new QLabel(&window);
     status->setWordWrap(true);
     layout->addWidget(status);
 
-    QTimer lifetime;
     lifetime.setSingleShot(true);
     lifetime.setInterval(60000);
-    QObject::connect(&lifetime, &QTimer::timeout, result, &QLineEdit::clear);
+    lifetime.setTimerType(Qt::PreciseTimer);
+    QObject::connect(&lifetime, &QTimer::timeout, result, [=] {
+        result->clear();
+        copy->setEnabled(false);
+    });
 
+    const bool canMonitorSession = window.registerSessionNotifications();
     const auto setLanguage = [&] {
         const bool arabic = language->currentIndex() == 1;
         window.setLayoutDirection(arabic ? Qt::RightToLeft : Qt::LeftToRight);
@@ -89,7 +114,14 @@ int main(int argc, char* argv[])
         generate->setText(arabic ? QStringLiteral("توليد كلمة مرور") : QStringLiteral("Generate password"));
         result->setAccessibleName(arabic ? QStringLiteral("كلمة المرور المُولّدة")
                                          : QStringLiteral("Generated password"));
+        copy->setText(arabic ? QStringLiteral("نسخ كلمة المرور المُولّدة")
+                             : QStringLiteral("Copy generated password"));
         status->clear();
+        if (!canMonitorSession) {
+            notice->setText(notice->text() + (arabic
+                ? QStringLiteral(" تعذّر تفعيل إشعارات قفل Windows.")
+                : QStringLiteral(" Windows session-lock notifications are unavailable.")));
+        }
     };
     QObject::connect(language, &QComboBox::currentIndexChanged, &window, setLanguage);
     setLanguage();
@@ -109,13 +141,23 @@ int main(int argc, char* argv[])
         application.setPalette(palette);
     });
 
+    QObject::connect(copy, &QPushButton::clicked, &window, [&] {
+        const bool copied = window.copyGeneratedPassword(result->text());
+        const bool arabic = language->currentIndex() == 1;
+        status->setText(copied
+            ? (arabic ? QStringLiteral("نُسخت كلمة المرور.") : QStringLiteral("Password copied."))
+            : (arabic ? QStringLiteral("تعذّر النسخ.") : QStringLiteral("Copy unavailable.")));
+    });
+
     QObject::connect(generate, &QPushButton::clicked, &window, [&] {
         result->clear();
+        copy->setEnabled(false);
         status->clear();
         try {
             auto password = vault::generatePassword(static_cast<std::size_t>(length->value()));
             result->setText(QString::fromLatin1(password.data(), static_cast<qsizetype>(password.size())));
-            std::ranges::fill(password, '\0');
+            SecureZeroMemory(password.data(), password.size());
+            copy->setEnabled(true);
             lifetime.start();
         } catch (const vault::RandomSourceError&) {
             status->setText(language->currentIndex() == 1
@@ -127,7 +169,12 @@ int main(int argc, char* argv[])
     window.show();
     if (application.arguments().contains(QStringLiteral("--smoke-test"))) {
         generate->click();
-        return result->text().size() == length->value() ? 0 : 1;
+        if (result->text().size() != length->value()) {
+            return 1;
+        }
+        const auto hwnd = reinterpret_cast<HWND>(window.winId());
+        SendMessageW(hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
+        return result->text().isEmpty() && !copy->isEnabled() ? 0 : 1;
     }
     return application.exec();
 }

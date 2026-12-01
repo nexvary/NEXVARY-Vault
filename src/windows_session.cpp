@@ -1,0 +1,199 @@
+#include "windows_session.h"
+
+#include <QApplication>
+#include <QEvent>
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wtsapi32.h>
+
+#include <cstring>
+#include <utility>
+
+namespace {
+
+class ClipboardAccess final {
+public:
+    explicit ClipboardAccess(HWND owner) : open_(OpenClipboard(owner) != FALSE) {}
+    ~ClipboardAccess() { if (open_) { CloseClipboard(); } }
+    ClipboardAccess(const ClipboardAccess&) = delete;
+    ClipboardAccess& operator=(const ClipboardAccess&) = delete;
+
+    [[nodiscard]] bool isOpen() const { return open_; }
+
+private:
+    bool open_;
+};
+
+HGLOBAL clipboardBuffer(const void* data, std::size_t size)
+{
+    const auto buffer = GlobalAlloc(GMEM_MOVEABLE, size);
+    if (!buffer) {
+        return nullptr;
+    }
+    auto* bytes = GlobalLock(buffer);
+    if (!bytes) {
+        GlobalFree(buffer);
+        return nullptr;
+    }
+    std::memcpy(bytes, data, size);
+    GlobalUnlock(buffer);
+    return buffer;
+}
+
+void setClipboardPrivacyFlag(const wchar_t* name)
+{
+    const UINT format = RegisterClipboardFormatW(name);
+    constexpr DWORD disabled = 0;
+    if (format != 0) {
+        if (const auto value = clipboardBuffer(&disabled, sizeof(disabled))) {
+            if (!SetClipboardData(format, value)) {
+                GlobalFree(value);
+            }
+        }
+    }
+}
+
+}
+
+namespace vault {
+
+WindowsSession::WindowsSession(std::function<void()> clearDisplay)
+    : clearDisplay_(std::move(clearDisplay))
+{
+    idle_.setSingleShot(true);
+    idle_.setTimerType(Qt::PreciseTimer);
+    idle_.setInterval(180000);
+    connect(&idle_, &QTimer::timeout, this, &WindowsSession::clearSession);
+
+    clipboard_.setSingleShot(true);
+    clipboard_.setTimerType(Qt::PreciseTimer);
+    connect(&clipboard_, &QTimer::timeout, this, &WindowsSession::clearOwnedClipboard);
+    qApp->installEventFilter(this);
+    idle_.start();
+}
+
+WindowsSession::~WindowsSession()
+{
+    qApp->removeEventFilter(this);
+    clearOwnedClipboard();
+    if (registered_) {
+        WTSUnRegisterSessionNotification(reinterpret_cast<HWND>(winId()));
+    }
+}
+
+bool WindowsSession::registerSessionNotifications()
+{
+    if (!registered_) {
+        registered_ = WTSRegisterSessionNotification(reinterpret_cast<HWND>(winId()),
+                                                     NOTIFY_FOR_THIS_SESSION) != FALSE;
+    }
+    return registered_;
+}
+
+bool WindowsSession::copyGeneratedPassword(const QString& password)
+{
+    if (password.isEmpty() || password.size() > 128) {
+        return false;
+    }
+
+    const ClipboardAccess clipboard(reinterpret_cast<HWND>(winId()));
+    if (!clipboard.isOpen()) {
+        return false;
+    }
+
+    const auto size = (static_cast<std::size_t>(password.size()) + 1) * sizeof(QChar);
+    const auto secret = clipboardBuffer(password.utf16(), size);
+    if (!secret) {
+        return false;
+    }
+    if (!EmptyClipboard() || !SetClipboardData(CF_UNICODETEXT, secret)) {
+        if (auto* bytes = GlobalLock(secret)) {
+            SecureZeroMemory(bytes, size);
+            GlobalUnlock(secret);
+        }
+        GlobalFree(secret);
+        return false;
+    }
+
+    setClipboardPrivacyFlag(L"CanIncludeInClipboardHistory");
+    setClipboardPrivacyFlag(L"CanUploadToCloudClipboard");
+    clipboardSequence_ = GetClipboardSequenceNumber();
+    clipboardRetries_ = 0;
+    clipboard_.start(30000);
+    idle_.start();
+    return true;
+}
+
+void WindowsSession::clearOwnedClipboard()
+{
+    if (clipboardSequence_ == 0) {
+        return;
+    }
+    const ClipboardAccess clipboard(reinterpret_cast<HWND>(winId()));
+    if (!clipboard.isOpen()) {
+        if (++clipboardRetries_ <= 10) {
+            clipboard_.start(100);
+        }
+        return;
+    }
+
+    // Read the sequence while the clipboard is open so another process cannot
+    // replace its contents between the ownership check and the clear.
+    if (GetClipboardSequenceNumber() == clipboardSequence_ && !EmptyClipboard()) {
+        if (++clipboardRetries_ <= 10) {
+            clipboard_.start(100);
+        }
+        return;
+    }
+    clipboardSequence_ = 0;
+    clipboard_.stop();
+}
+
+bool WindowsSession::eventFilter(QObject* watched, QEvent* event)
+{
+    switch (event->type()) {
+    case QEvent::KeyPress:
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseMove:
+    case QEvent::Wheel:
+    case QEvent::TouchBegin:
+        idle_.start();
+        break;
+    default:
+        break;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+bool WindowsSession::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
+{
+    const auto& msg = *static_cast<const MSG*>(message);
+    const bool sessionEnds = msg.message == WM_WTSSESSION_CHANGE
+        && (msg.wParam == WTS_SESSION_LOCK || msg.wParam == WTS_SESSION_LOGOFF
+            || msg.wParam == WTS_CONSOLE_DISCONNECT || msg.wParam == WTS_REMOTE_DISCONNECT);
+    const bool suspend = msg.message == WM_POWERBROADCAST
+        && (msg.wParam == PBT_APMSUSPEND || msg.wParam == PBT_APMRESUMEAUTOMATIC);
+    if (sessionEnds || suspend || msg.message == WM_QUERYENDSESSION) {
+        clearSession();
+    }
+    return QWidget::nativeEvent(eventType, message, result);
+}
+
+void WindowsSession::clearSession()
+{
+    idle_.stop();
+    clipboardRetries_ = 0;
+    clearOwnedClipboard();
+    if (clearDisplay_) {
+        clearDisplay_();
+    }
+}
+
+void WindowsSession::closeEvent(QCloseEvent* event)
+{
+    clearSession();
+    QWidget::closeEvent(event);
+}
+
+}

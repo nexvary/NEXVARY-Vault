@@ -2,7 +2,7 @@
 
 This Windows x64 development build contains the bilingual password generator and application shell. Vault storage, unlock, re-authentication, synchronization with Windows session events, backup and restore are pending. The build is unsigned and intended for engineering verification only.
 
-The generator uses Windows CNG's system-preferred random source and fails closed if that API reports an error. Selection uses rejection sampling. Generated passwords are intentionally visible in the generator, are never saved by the app, and clear from the display after 60 seconds. OS memory and clipboard history remain outside the app's control.
+The generator uses Windows CNG's system-preferred random source and fails closed if that API reports an error. Selection uses rejection sampling. Generated passwords are intentionally visible in the generator, are never saved by the app, and clear from the display after 60 seconds. Windows lock, disconnect, suspend, resume, logout, close and three minutes of inactivity also clear the generator display. The dedicated copy button requests clipboard history and cloud-sync exclusion and attempts to remove its own clipboard item after 30 seconds and on session clear. Another application's replacement clipboard item is preserved. Windows notifications are best-effort, and operating-system memory, clipboard managers and prior copies remain outside the app's control.
 
 Extract the development ZIP into a writable directory and run `bin/NEXVARYVault.exe`. Both packages contain the same executable. The NSIS package adds Windows installation and uninstallation. Verify the SHA-256 fingerprints published alongside these files.
 
