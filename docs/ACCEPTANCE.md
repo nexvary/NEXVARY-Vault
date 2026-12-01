@@ -59,3 +59,7 @@ Both development deployments passed the CI launch check. The [GitHub artifact](h
 | --- | --- |
 | NEXVARY-Vault-1.0.0-development-windows-x64.exe | `2c5966906356086e117244d1a5626bc0eb1f1b4ccca50aeec391925e8841a7e6` |
 | NEXVARY-Vault-1.0.0-development-windows-x64.zip | `3b2d0e02f40d20ea257ecc3bc99b0ea3239ae68ebb67589db3ce710456f80b33` |
+
+### Vault session and account page
+
+[Commit 29692c7](https://github.com/nexvary/NEXVARY-Vault/commit/29692c7649c7c3ffdfcb0ffd07f081a81d9784bb) built on [Windows / MSVC with /W4 /WX](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46657204108). The session and Qt page tests passed with a generated synthetic fixture. The tests cover account CRUD and category search, preserving the old account on a failed edit, locked state, a fresh masked prompt per reveal and copy, wrong and canceled challenges, a retry delay, rejection of nested operations, and lock during the prompt. The fixture exists only in the test targets. The shipped application has no KDBX provider and does not expose the vault page. The associated acceptance rows remain PENDING for a real encrypted vault, including on-disk persistence, the reviewed master-password verifier and integration with the workstation lifecycle and clipboard.
