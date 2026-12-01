@@ -10,7 +10,9 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
         with:
           version: '6.8.3'
@@ -43,7 +45,11 @@ jobs:
           foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
             if (!(Test-Path (Join-Path $packageRoot "licenses/$license"))) { throw "Missing Qt license: $license" }
           }
+          foreach ($runtime in @('Qt6Widgets.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            if (!(Test-Path (Join-Path $app.DirectoryName $runtime))) { throw "Missing app-local runtime: $runtime" }
+          }
           $qtBin = Join-Path $env:QT_ROOT_DIR 'bin'
+          Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
           $env:PATH = (($env:PATH -split ';') | Where-Object { $_.TrimEnd('\') -ne $qtBin.TrimEnd('\') }) -join ';'
           $process = Start-Process -FilePath $app.FullName -ArgumentList '--smoke-test' -PassThru
           if (!$process.WaitForExit(20000)) { $process.Kill(); throw 'Portable smoke test timed out' }

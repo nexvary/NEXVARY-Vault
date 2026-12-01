@@ -31,7 +31,13 @@ endif()
 
 install(TARGETS NEXVARYVault RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES docs/DEVELOPMENT-BUILD.md DESTINATION .)
-qt_generate_deploy_app_script(TARGET NEXVARYVault OUTPUT_SCRIPT deploy_script)
+include(InstallRequiredSystemLibraries)
+qt_generate_deploy_app_script(
+    TARGET NEXVARYVault
+    OUTPUT_SCRIPT deploy_script
+    NO_COMPILER_RUNTIME
+    DEPLOY_TOOL_OPTIONS --no-system-dxc-compiler --skip-plugin-types generic,tls,networkinformation
+)
 install(SCRIPT "${deploy_script}")
 if(EXISTS "${CMAKE_BINARY_DIR}/qt-licenses")
     install(DIRECTORY "${CMAKE_BINARY_DIR}/qt-licenses/" DESTINATION licenses)
