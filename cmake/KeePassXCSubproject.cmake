@@ -1,0 +1,6 @@
+foreach(file CMakeLists.txt src/CMakeLists.txt)
+    file(READ "${file}" contents)
+    string(REPLACE "CMAKE_SOURCE_DIR" "PROJECT_SOURCE_DIR" contents "${contents}")
+    string(REPLACE "CMAKE_BINARY_DIR" "PROJECT_BINARY_DIR" contents "${contents}")
+    file(WRITE "${file}" "${contents}")
+endforeach()
