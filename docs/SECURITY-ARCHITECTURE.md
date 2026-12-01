@@ -23,7 +23,7 @@ The design can mitigate cases 1–7 with strong passwords, KDF, reviewed encrypt
 - Use OS cryptographic randomness for salts, nonces and generated passwords. Account for memory pressure and KDF denial of service.
 - Encrypted backups only. Document backups, restore validation and recovery limitations; without the master password and a usable backup, data may be unrecoverable.
 - Lock on idle, screen lock, sleep and explicit command. USB removal must invalidate the portable session where observable. Auto-lock during an active reveal must hide the secret.
-- Exact UI semantics: mask by default; one re-authentication for each reveal or copy; 15-second visible reveal default; clipboard wipe attempt after 30 seconds; 3-minute idle lock default. Timeouts are configurable within safe limits.
+- Exact UI semantics: mask by default; one re-authentication for each reveal or copy; 60-second visible reveal default; clipboard wipe attempt after 30 seconds; 3-minute idle lock default. Timeouts are configurable within safe limits.
 - Accessibility, search, shortcut and export pathways must uphold the same authorization checks. Avoid putting secrets into UI metadata or diagnostic events.
 - A wrong password must not reveal whether a given entry exists; rate-limit attempts for UI misuse. Offline file theft is resisted primarily by master-password entropy and KDF, not UI delays.
 - Release signing, source provenance, SBOM and independent audit are release gates; unsigned developer artifacts are not production-grade.
