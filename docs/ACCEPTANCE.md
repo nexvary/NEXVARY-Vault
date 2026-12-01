@@ -48,3 +48,14 @@
 | --- | --- |
 | NEXVARY-Vault-1.0.0-development-windows-x64.exe | `2213f7235fc2447f342a1515f519408934e0efbe3fa1ca0a8d20ac9fb9ac242a` |
 | NEXVARY-Vault-1.0.0-development-windows-x64.zip | `0e93151dac02bddc2f6f7d6b0edb00da2fc54930d4340d77b01db8d53b23739c` |
+
+### Generator session and clipboard evidence
+
+[Commit b2ed13d](https://github.com/nexvary/NEXVARY-Vault/commit/b2ed13de59c1ee49327ddfa256a6c59680469ecd) passed [Windows Server 2022 / MSVC CI](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46654345725) with `/W4 /WX`. Four CTest cases passed. The application test checked the 60-second display deadline; the native session test exercised synthetic lock and suspend messages, preservation of replacement clipboard data, the 30-second clipboard deadline and the three-minute inactivity deadline. The tests used generated data. No actual Windows workstation lock, sleep or USB removal was exercised. NV-010–NV-012 remain PENDING for stored secrets, and all vault storage and authentication cases remain PENDING.
+
+Both development deployments passed the CI launch check. The [GitHub artifact](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46654345725/artifacts/15491483763) was downloaded and checked against its published SHA-256 digest. Both contained packages matched the included `SHA256SUMS.txt`.
+
+| Development file | SHA-256 |
+| --- | --- |
+| NEXVARY-Vault-1.0.0-development-windows-x64.exe | `2c5966906356086e117244d1a5626bc0eb1f1b4ccca50aeec391925e8841a7e6` |
+| NEXVARY-Vault-1.0.0-development-windows-x64.zip | `3b2d0e02f40d20ea257ecc3bc99b0ea3239ae68ebb67589db3ce710456f80b33` |

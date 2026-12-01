@@ -24,3 +24,11 @@ Baseline: `97bf1aed93b2019766aeb172bf4e16ca242f0e49`. Storage selection and rele
 Use a masked presentation by default. Prompt for the master password separately for each reveal, copy or encrypted export. Cancel, failed verification, auto-lock and session invalidation must leave the requested operation unexecuted. Verify retries and races, including a timer firing while re-authentication runs. Apply an increasing retry delay independent of selected entry metadata. Use icon and text labels, visible keyboard focus, RTL/LTR layouts and Windows screen-reader checks.
 
 Windows MSVC must compile with warnings as errors. Maintain a versioned acceptance matrix linked to the tested remote commit and environment. Package development builds separately from any production release. Release requires independent security review, physical installed and USB testing, signing, provenance and an SBOM.
+
+### KDBX integration decision
+
+Keep KDBX with Argon2id as the storage target. No storage backend is linked in the current development package.
+
+- KeePassXC 2.8.0 exposes KDBX 4 through its internal static core, backed by Botan. The NEXVARY repository has no distribution license. Direct linking and redistribution require the owner's GPL-compatible licensing decision and license compliance for the combined package. For each protected app operation, independently rederive and compare the transformed key in constant time rather than treating a previous unlock as authorization. [Core target](https://github.com/keepassxreboot/keepassxc/blob/2.8.0/src/CMakeLists.txt#L352) · [License](https://github.com/keepassxreboot/keepassxc/blob/2.8.0/COPYING)
+- The MIT-licensed gokeepasslib v3.7.1 KDBX transform uses Argon2d. [Key derivation](https://github.com/tobischo/gokeepasslib/blob/v3.7.1/credentials.go)
+- The MIT-licensed keepass-rs 0.18.5 supports Argon2id, but upstream labels its KDBX 4.1 writer experimental. The reviewed parser uses ordinary equality for the keyed header check and can reach EOF without requiring the authenticated final block. These gaps need resolution before adopting it. [Versioned source](https://docs.rs/crate/keepass/0.18.5/source/)
