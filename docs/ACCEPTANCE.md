@@ -63,3 +63,16 @@ Both development deployments passed the CI launch check. The [GitHub artifact](h
 ### Vault session and account page
 
 [Commit 29692c7](https://github.com/nexvary/NEXVARY-Vault/commit/29692c7649c7c3ffdfcb0ffd07f081a81d9784bb) built on [Windows / MSVC with /W4 /WX](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46657204108). The session and Qt page tests passed with a generated synthetic fixture. The tests cover account CRUD and category search, preserving the old account on a failed edit, locked state, a fresh masked prompt per reveal and copy, wrong and canceled challenges, a retry delay, rejection of nested operations, and lock during the prompt. The fixture exists only in the test targets. The shipped application has no KDBX provider and does not expose the vault page. The associated acceptance rows remain PENDING for a real encrypted vault, including on-disk persistence, the reviewed master-password verifier and integration with the workstation lifecycle and clipboard.
+
+### KDBX 4.1 integration and Windows development packages
+
+[Commit e3b5590](https://github.com/nexvary/NEXVARY-Vault/commit/e3b5590e4eb3e7543615f21240c3a536a76705bd) passed [Windows Server 2022 / MSVC CI](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46668775798) with application warnings treated as errors. The real KDBX test used generated fixtures and covered creation, save, edit, close and reopen, per-operation verification and wrong-password rejection, encrypted backup and independent restore, refusal to overwrite or acquire a second writer lock, preservation of external changes on save failure, rejection of trailing data and an absent authenticated terminal block, and persistent deletion. The test also checked the KDBX 4.1 header and absence of sample plaintext in the encrypted image.
+
+The installed and extracted portable applications both created and reopened a synthetic KDBX during the CI smoke test. The tested app locked its vault on a synthetic native Windows lock message. A separate local compatibility check opened a synthetic NEXVARY-generated file in KeePassXC CLI 2.7.10 and reported AES-256 and Argon2id at 64 MiB and three iterations. The remaining acceptance work includes independent review, code signing, physical Windows/USB and power-loss testing, and storage-profile and KDF calibration review.
+
+The [development artifact](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46668775798/artifacts/15502335417) contains an unsigned installer, portable ZIP, license notices, corresponding source revision and SHA-256 manifest. The downloaded artifact digest and both package hashes matched the published values.
+
+| Development file | SHA-256 |
+| --- | --- |
+| NEXVARY-Vault-1.0.0-development-windows-x64.exe | `7aad226677635c0abcdf054f1fc9d11a2b18465f751dafbedcf67b1d3767df5d` |
+| NEXVARY-Vault-1.0.0-development-windows-x64.zip | `b456d908c2b9d50a500812d5c1be53cfa7d4de3781b538b865748ef6d289264f` |

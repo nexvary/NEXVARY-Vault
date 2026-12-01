@@ -1,6 +1,6 @@
 # M0 engineering proposal
 
-Baseline: `97bf1aed93b2019766aeb172bf4e16ca242f0e49`. Storage selection and release gates remain open. The acceptance matrix records verification separately from implementation.
+Baseline: `97bf1aed93b2019766aeb172bf4e16ca242f0e49`. This is the original threat model and selection record. The owner subsequently approved GPLv3 and the KeePassXC core. See the [current development build](DEVELOPMENT-BUILD.md) and [third-party terms](../THIRD-PARTY-NOTICES.md). The acceptance matrix records verification separately from implementation.
 
 | Threat | Proposed control and residual risk |
 | --- | --- |
@@ -25,9 +25,9 @@ Use a masked presentation by default. Prompt for the master password separately 
 
 Windows MSVC must compile with warnings as errors. Maintain a versioned acceptance matrix linked to the tested remote commit and environment. Package development builds separately from any production release. Release requires independent security review, physical installed and USB testing, signing, provenance and an SBOM.
 
-### KDBX integration decision
+### KDBX integration decision before owner approval
 
-Keep KDBX with Argon2id as the storage target. No storage backend is linked in the current development package.
+KDBX with Argon2id was selected as the storage target. At this stage the development package had no linked storage backend.
 
 - KeePassXC 2.8.0 exposes KDBX 4 through its internal static core, backed by Botan. The NEXVARY repository has no distribution license. Direct linking and redistribution require the owner's GPL-compatible licensing decision and license compliance for the combined package. For each protected app operation, independently rederive and compare the transformed key in constant time rather than treating a previous unlock as authorization. [Core target](https://github.com/keepassxreboot/keepassxc/blob/2.8.0/src/CMakeLists.txt#L352) · [License](https://github.com/keepassxreboot/keepassxc/blob/2.8.0/COPYING)
 - The MIT-licensed gokeepasslib v3.7.1 KDBX transform uses Argon2d. [Key derivation](https://github.com/tobischo/gokeepasslib/blob/v3.7.1/credentials.go)
