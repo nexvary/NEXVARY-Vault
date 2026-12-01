@@ -1,29 +1,29 @@
 # NEXVARY Vault acceptance matrix
 
-**Not implemented:** All acceptance statuses start as **PENDING**. No security or production readiness claims.
+**Release candidate review.** CI evidence covers the observations listed below. **PENDING** items still require the stated acceptance work before release.
 
-| ID | Acceptance criterion | Status | Evidence required |
+| ID | Acceptance criterion | Status | Evidence and remaining work |
 | --- | --- | --- | --- |
-| NV-001 | Create encrypted vault with a master password | PENDING | Windows test + corrupt-file negative tests |
-| NV-002 | Unlock requires correct master password, no bypass | PENDING | Positive/negative + failure/restart tests |
-| NV-003 | Saved passwords masked by default | PENDING | UI integration tests |
-| NV-004 | **Every reveal** requires the same master password again | PENDING | Repeated actions, cancel, wrong input and shortcut tests |
-| NV-005 | **Every copy** requires the same master password again | PENDING | Clipboard, keyboard, automation and canceled challenge tests |
-| NV-006 | One operation cannot reuse prior authentication | PENDING | Replay/parallel-operation abuse tests |
-| NV-007 | Credentials are authenticated encrypted at rest; no plaintext backup or logs | PENDING | Static audit and disk/trace tests |
-| NV-008 | KDF parameters, salts, RNG and nonce handling reviewed | PENDING | Dependency review and cryptographic test vectors |
-| NV-009 | Entry create/edit/delete, categories, search and generator | PENDING | UI tests, save/reopen tests |
-| NV-010 | Lock on idle (default 3m), sleep, workstation lock and explicit lock | PENDING | Windows lifecycle tests |
-| NV-011 | Reveal automatically re-masks (default 60s) | PENDING | Timing tests + lock races |
-| NV-012 | Best-effort clipboard clear (default 30s) and documented limitations | PENDING | Windows clipboard tests |
-| NV-013 | Installed Windows 10/11 x64 build works | PENDING | Hosted and physical Windows tests |
-| NV-014 | Portable USB edition works without installation | PENDING | USB/host traces/disconnect tests |
-| NV-015 | Portable edition does not intentionally write plaintext secrets to host disk | PENDING | File-system and app trace tests |
-| NV-016 | Encrypted backup and independent restore | PENDING | Corruption/lost-device/disaster recovery |
-| NV-017 | Crash-safe atomic saves and corruption recovery | PENDING | Crash/power-loss injection tests |
+| NV-001 | Create encrypted vault with a master password | PENDING | Created a real KDBX 4.1 on Windows and checked its encrypted image. Complete sign-off pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-002 | Unlock requires correct master password, no bypass | PENDING | Correct password reopened the file and an incorrect one was rejected. Restart and abuse coverage pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-003 | Saved passwords masked by default | PENDING | The real-vault UI test verified that the stored password starts hidden. Accessibility QA pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-004 | **Every reveal** requires the same master password again | PENDING | Repeated successful reveals required separate prompts. Cancellation and locked-desktop denial were checked. Shortcut and accessibility QA pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-005 | **Every copy** requires the same master password again | PENDING | Repeated successful copies required separate prompts. Incorrect password preserved the previous clipboard item. Shortcut and accessibility QA pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-006 | One operation cannot reuse prior authentication | PENDING | Tests exercised separate challenges, denial of nested requests, and cancellation during media-loss lock. Independent abuse review pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-007 | Credentials are authenticated encrypted at rest; no plaintext backup or logs | PENDING | No fixture credentials appeared in the encrypted file. Changed ciphertext and a missing terminal block were rejected. Runtime trace and independent review pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-008 | KDF parameters, salts, RNG and nonce handling reviewed | PENDING | An earlier independent KeePassXC CLI process confirmed AES-256 and Argon2id on the pinned profile. Calibration, vectors and independent review pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-009 | Entry create/edit/delete, categories, search and generator | PENDING | Real KDBX tests exercised account writes, category queries, reopen and deletion. Full GUI and accessibility QA pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-010 | Lock on idle (default 3m), sleep, workstation lock and explicit lock | PENDING | An open KDBX locked after three minutes; simulated Windows lock and device removal also locked. Physical lock/suspend and USB tests pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-011 | Reveal automatically re-masks (default 60s) | PENDING | The test checked that a real stored password was visible before 60 seconds and cleared afterward. Additional physical race testing pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-012 | Best-effort clipboard clear (default 30s) and documented limitations | PENDING | The Windows clipboard held the real stored password shortly before 30 seconds and was clear afterward. Clipboard history and manager behavior remain best-effort. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-013 | Installed Windows 10/11 x64 build works | PENDING | Silent installation and a real KDBX smoke test passed on Windows Server 2022. Physical Windows 10/11 pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-014 | Portable USB edition works without installation | PENDING | Extracted ZIP opened a real KDBX without installation; a simulated removal canceled disclosure. Physical USB, disconnect during I/O and host traces pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-015 | Portable edition does not intentionally write plaintext secrets to host disk | PENDING | Portable runtime launched and used encrypted storage in CI. Physical host-profile tracing pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-016 | Encrypted backup and independent restore | PENDING | Encrypted backup reopened after independent restore. Wrong password, corruption and overwrite attempts were rejected. Physical recovery exercise pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-017 | Crash-safe atomic saves and corruption recovery | PENDING | Windows replacement sharing violation preserved the live session and encrypted file. External changes were retained. Power loss and physical surprise removal during I/O pending. [RC Windows evidence](#release-candidate-100-rc1) |
 | NV-018 | Arabic/English UI and keyboard/screen-reader interactions | PENDING | RTL/LTR and accessibility QA |
-| NV-019 | Locked state and re-auth policy cover export, IPC, accessibility and shortcuts | PENDING | Abuse-case coverage |
-| NV-020 | Signed versioned installer/portable archive with provenance and hash | PENDING | Owner-controlled signing, reproducible build evidence |
+| NV-019 | Locked state and re-auth policy cover export, IPC, accessibility and shortcuts | PENDING | Locked and rejected challenges did not deliver a secret. Backup requires a separate prior verification. Accessibility, shortcut and abuse review pending. [RC Windows evidence](#release-candidate-100-rc1) |
+| NV-020 | Signed versioned installer/portable archive with provenance and hash | PENDING | Versioned unsigned packages, source revision and hashes published and checked. Signing and reproducible build evidence pending. [RC Windows evidence](#release-candidate-100-rc1) |
 | NV-021 | No telemetry, secrets in logging, analytics or unapproved networking | PENDING | Source, binary and runtime review |
 | NV-022 | Independent security review before real-password use | PENDING | Audit report and remediation |
 | NV-023 | Safe initial release, update and migration paths | PENDING | Version-pinned upgrade and rollback evidence |
@@ -76,3 +76,21 @@ The [development artifact](https://github.com/nexvary/NEXVARY-Vault/actions/runs
 | --- | --- |
 | NEXVARY-Vault-1.0.0-development-windows-x64.exe | `7aad226677635c0abcdf054f1fc9d11a2b18465f751dafbedcf67b1d3767df5d` |
 | NEXVARY-Vault-1.0.0-development-windows-x64.zip | `b456d908c2b9d50a500812d5c1be53cfa7d4de3781b538b865748ef6d289264f` |
+
+### Release candidate 1.0.0-rc.1
+
+The review resumed from [13d76d3](https://github.com/nexvary/NEXVARY-Vault/commit/13d76d36243f5dc766b7aaedef3f579da5c97031). [Commit 852a544](https://github.com/nexvary/NEXVARY-Vault/commit/852a54404758d8481e0fc9d0f462e77bccfdee31) passed [Windows Server 2022 CI](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46708223795) with MSVC `/W4 /WX`. The same KeePassXC core and GPLv3 distribution apply.
+
+The integration review found that loss of the backing path could leave an in-memory vault unlocked and that a synchronous KDF could finish before queued lock or idle events were dispatched. The application now checks the backing path after authentication and polls it while open, reacts to native device removal, and checks the Windows session state and idle deadline before delivering a secret.
+
+- `vault_windows` used the application page, native Windows clipboard and a real KDBX with synthetic credentials. It checked separate prompts on repeated copy and reveal; wrong or canceled input; 30-second clipboard cleanup; 60-second display expiry; and 180-second idle lock. A denied desktop-state callback prevented display after successful re-authentication.
+- The same test renamed the backing file to simulate loss of access. It sent a synthetic Windows removable-volume notification during a prompt and verified cancellation and lock. It separately verified polling-based lock with no notification. This does not exercise physical USB disconnection or loss during an active filesystem write.
+- `kdbx_storage` exercised save, independent restore, password rejection, authenticated corruption checks, and a real Windows file-sharing violation at replacement. The encrypted bytes and current account survived the failed write. An external change test separately confirmed the application would not overwrite an altered snapshot.
+- The installer and extracted ZIP passed the real KDBX smoke test in CI. The unsigned [release candidate artifact](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46708223795/artifacts/15522835565) includes source and redistribution notices and the SHA-256 manifest. Both hashes were verified after download.
+
+| Package | SHA-256 |
+| --- | --- |
+| Installer EXE | `935937295b1dbb64cf9906107f39a9ef914110cdae4c67b266968f4340bb8467` |
+| Portable ZIP | `785dab1aed83e7cb5b7a15aff2f5ebebd6f43ee91bc888c8d7c03adfb4ce4ec7` |
+
+The review was performed in the project. Independent audit, signing, physical Windows 10/11 and USB verification, abrupt disconnection during write and power-loss testing remain pending.
