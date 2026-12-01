@@ -15,6 +15,7 @@
 #include <QSpinBox>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTemporaryDir>
 #include <memory>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -219,9 +220,23 @@ int main(int argc, char* argv[])
         if (result->text().size() != length->value()) {
             return 1;
         }
+        QTemporaryDir generatedFixture;
+        if (!generatedFixture.isValid()) {
+            return 1;
+        }
+        const vault::Secret master(vault::generatePassword(32));
+        const vault::Secret password(vault::generatePassword(32));
+        const auto path = std::filesystem::path(generatedFixture.filePath(QStringLiteral("smoke.kdbx")).toStdWString());
+        if (!vaultSession.create(path, master)
+            || !vaultSession.add({"Synthetic account", "example.invalid", "", "", ""}, password)) {
+            return 1;
+        }
         const auto hwnd = reinterpret_cast<HWND>(window.winId());
         SendMessageW(hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
-        return result->text().isEmpty() && !copy->isEnabled() ? 0 : 1;
+        if (vaultSession.isUnlocked() || !result->text().isEmpty() || copy->isEnabled()) {
+            return 1;
+        }
+        return vaultSession.open(path, master) && vaultSession.search().size() == 1 ? 0 : 1;
     }
     return application.exec();
 }

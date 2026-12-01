@@ -26,6 +26,8 @@ jobs:
           }
       - name: Configure and build
         run: |
+          "NEXVARY Vault source: https://github.com/nexvary/NEXVARY-Vault/tree/$(git rev-parse HEAD)" |
+            Set-Content build/SOURCE-REVISION.txt -Encoding ascii
           $toolchain = Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake'
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$toolchain" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -43,6 +45,11 @@ jobs:
           $app = Get-ChildItem portable-check -Recurse -Filter NEXVARYVault.exe | Select-Object -First 1
           if (!$app) { throw 'Portable executable missing' }
           $packageRoot = Split-Path $app.DirectoryName -Parent
+          foreach ($required in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'SOURCE-REVISION.txt',
+              'licenses/KeePassXC/COPYING', 'licenses/botan/copyright', 'licenses/libqrencode/copyright',
+              'licenses/minizip/copyright', 'licenses/zlib/copyright')) {
+            if (!(Test-Path (Join-Path $packageRoot $required))) { throw "Missing redistribution notice: $required" }
+          }
           foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
             if (!(Test-Path (Join-Path $packageRoot "licenses/$license"))) { throw "Missing Qt license: $license" }
           }
@@ -72,4 +79,6 @@ jobs:
             packages/*.exe
             packages/*.zip
             packages/SHA256SUMS.txt
+            build/SOURCE-REVISION.txt
+            THIRD-PARTY-NOTICES.md
           if-no-files-found: error

@@ -1,14 +1,19 @@
 # NEXVARY Vault 1.0.0 development build
 
-This Windows x64 development build contains the bilingual password generator and application shell. Vault storage, unlock, re-authentication, synchronization with Windows session events, backup and restore are pending. The build is unsigned and intended for engineering verification only.
+NEXVARY Vault by Nexvary Inc. stores accounts in a password-only KDBX 4.1 file and supports encrypted backup, restore, per-operation master-password re-authentication and an offline password generator. This Windows x64 build is unsigned and intended for engineering verification. Independent security and physical Windows/USB tests are pending.
 
-The generator uses Windows CNG's system-preferred random source and fails closed if that API reports an error. Selection uses rejection sampling. Generated passwords are intentionally visible in the generator, are never saved by the app, and clear from the display after 60 seconds. Windows lock, disconnect, suspend, resume, logout, close and three minutes of inactivity also clear the generator display. The dedicated copy button requests clipboard history and cloud-sync exclusion and attempts to remove its own clipboard item after 30 seconds and on session clear. Another application's replacement clipboard item is preserved. Windows notifications are best-effort, and operating-system memory, clipboard managers and prior copies remain outside the app's control.
+## First use
 
-Extract the development ZIP into a writable directory and run `bin/NEXVARYVault.exe`. Both packages contain the same executable. The NSIS package adds Windows installation and uninstallation. Verify the SHA-256 fingerprints published alongside these files.
+Extract the portable ZIP, then run `bin/NEXVARYVault.exe`. The installer provides the same executable with Windows installation and uninstallation. Verify the published SHA-256 fingerprints. In the Vault tab, enter a complete path to a new `.kdbx` file and confirm the master password. For a portable vault, choose a path on the USB drive. Moving the executable does not move an existing vault.
 
-A production or public redistributable release requires a dependency license inventory, corresponding source obligations, SBOM, signing, security review and the Windows installation and removable-media verification described in the acceptance matrix.
+Backup copies the encrypted image after a fresh master-password challenge. Lock the vault to use Restore. Restore authenticates the source with its own master password and creates a new file. Creation, backup and restore refuse to overwrite an existing path. Store a separate copy of backups. Losing the master password prevents recovery.
 
+## Storage profile and limitations
 
-## Qt notices
+New files use KDBX 4.1, Argon2id v1.3 at 64 MiB, three iterations and two lanes, and the KeePassXC AES-256 and authenticated KDBX block streams. The app opens the supported password-only profile and rejects files larger than 32 MiB, compressed payloads, other KDBX versions or KDFs and KDF costs outside the bounded compatibility range. KeePassXC generates a fresh salt, IV and seeds on save. The app never serializes a plaintext backup.
 
-This package dynamically links unmodified Qt 6.8.3 under LGPL-3.0. See the accompanying license texts, the [Qt third-party attribution notices](https://doc.qt.io/qt-6.8/licenses-used-in-qt.html), and the [corresponding Qt 6.8.3 source archive](https://download.qt.io/archive/qt/6.8/6.8.3/single/qt-everywhere-src-6.8.3.tar.xz). The bundled Qt DLLs may be replaced with compatible modified builds. Qt copyright notices are available with the corresponding source.
+A lock file in the vault directory coordinates NEXVARY writers. Saves check whether the encrypted file changed since it was loaded and commit through QSaveFile with direct writes disabled. Simultaneous writers that ignore the lock file can still race the check. File-system and device durability vary. Atomic installation of a new file and integrity verification do not guarantee survival of hardware failure or prevent rollback to a valid older snapshot.
+
+The unlocked KeePassXC database holds parsed data and a password-derived composite key required for saving. The application does not retain the master password as plaintext and rederives the candidate with the active vault's KDF for each reveal, copy and backup. It compares the derived key using Botan's constant-time comparison. UI strings, OS memory and clipboard history can retain copies beyond the application's control. Do not test with real passwords before independent review.
+
+See `LICENSE`, `THIRD-PARTY-NOTICES.md` and `SOURCE-REVISION.txt` for redistribution and corresponding source information.
