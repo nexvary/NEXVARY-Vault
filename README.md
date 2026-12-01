@@ -28,7 +28,7 @@ The second challenge is repeated verification, **not a second master password or
 - Use a well-reviewed authenticated encryption design such as AES-256-GCM, a versioned envelope format, independent nonces, and an authenticated metadata strategy.
 - Use **Argon2id** with calibrated, documented parameters and a unique random salt to derive the vault unlock key. Design a secure key hierarchy and authenticated password verification so re-authentication can be performed without embedding the original master password in plaintext, logs, or UI caches.
 - Zero sensitive buffers as far as realistically supported; do not claim absolute elimination from managed memory, Windows paging, clipboard history, crash dumps or malware.
-- A reveal/copy challenge must verify the master password again, enforce anti-bruteforce delay, avoid persistent plaintext secrets, and limit display duration. Re-authentication should not become a password oracle.
+- A reveal/copy challenge must verify the master password again, enforce anti-bruteforce delay, avoid persistent plaintext secrets, and limit display duration to 60 seconds by default. Re-authentication should not become a password oracle.
 - Apply the same security controls to keyboard shortcuts, accessibility access where feasible, exports, backups, drag/drop, IPC, automation, and the portable edition.
 - Lock the vault on idle, screen lock, sleep, logout, explicit lock and USB removal (where observable). Define a safe loss-of-device behavior.
 - Clipboard clearing is best-effort and must not claim to erase clipboard history or content already read by other applications.
