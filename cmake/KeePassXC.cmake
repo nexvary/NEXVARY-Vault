@@ -13,6 +13,17 @@ if(NOT keepassxc_POPULATED)
     FetchContent_Populate(keepassxc)
 endif()
 
+if(WIN32 AND VCPKG_TARGET_TRIPLET STREQUAL "x64-windows-static-md")
+    # The pinned Windows ports provide distinct MSVC runtimes by configuration.
+    # KeePassXC's generic library search otherwise finds debug Botan first.
+    set(port_root "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+    set(BOTAN_LIBRARY "${port_root}/lib/botan-3.lib")
+    set(BOTAN_LIBRARY_DEBUG "${port_root}/debug/lib/botan-3.lib")
+    set(BOTAN_INCLUDE_DIR "${port_root}/include/botan-3")
+    find_package(minizip CONFIG REQUIRED)
+    set(MINIZIP_LIBRARIES MINIZIP::minizipstatic)
+endif()
+
 set(KPXC_MINIMAL ON)
 set(KPXC_FEATURE_NETWORK OFF)
 set(KPXC_FEATURE_UPDATES OFF)
