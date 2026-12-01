@@ -139,8 +139,8 @@ int main(int argc, char* argv[])
         vaultPage->setArabic(arabic);
         tabs->setTabText(0, arabic ? QStringLiteral("الخزنة") : QStringLiteral("Vault"));
         tabs->setTabText(1, arabic ? QStringLiteral("المولّد") : QStringLiteral("Generator"));
-        notice->setText(arabic ? QStringLiteral("نسخة تطويرية للاختبار.")
-                               : QStringLiteral("Development build for testing."));
+        notice->setText(arabic ? QStringLiteral("مرشح الإصدار 1.0.0-rc.1 للاختبار.")
+                               : QStringLiteral("Release candidate 1.0.0-rc.1 for testing."));
         languageLabel->setText(arabic ? QStringLiteral("اللغة") : QStringLiteral("Language"));
         lengthLabel->setText(arabic ? QStringLiteral("الطول") : QStringLiteral("Length"));
         theme->setText(arabic ? QStringLiteral("المظهر الليلي") : QStringLiteral("Dark theme"));

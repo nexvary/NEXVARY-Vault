@@ -101,6 +101,12 @@ int main(int argc, char* argv[])
     session.lock();
     verify(!session.open(vaultFile, Secret(master)), "Trailing bytes were accepted");
 
+    auto tampered = saved;
+    const auto ciphertextByte = tampered.size() - 37; // Immediately before the final 36-byte HMAC block.
+    tampered[ciphertextByte] = static_cast<char>(tampered.at(ciphertextByte) ^ 1);
+    write(damagedFile, tampered);
+    verify(!session.restore(damagedFile, restoredFile, Secret(master)), "Tampered ciphertext was accepted");
+
     auto truncated = saved;
     truncated.chop(36);
     write(damagedFile, truncated);

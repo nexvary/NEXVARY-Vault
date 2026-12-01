@@ -1,6 +1,6 @@
 # NEXVARY Vault
 
-**Status: Windows development build. Independent security review and physical Windows/USB testing are pending.**
+**Status: Windows release candidate 1.0.0-rc.1 for synthetic-data testing. Independent security review and physical Windows/USB testing are pending.**
 
 NEXVARY Vault by Nexvary Inc. is an offline Windows password manager with installed and portable development builds. The Windows app uses the pinned KeePassXC core for KDBX 4.1 and Argon2id. See the [development guide](docs/DEVELOPMENT-BUILD.md), [third-party notices](THIRD-PARTY-NOTICES.md), and [acceptance evidence](docs/ACCEPTANCE.md).
 

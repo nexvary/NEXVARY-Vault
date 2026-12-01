@@ -87,7 +87,7 @@ jobs:
           } | Set-Content packages/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: NEXVARY-Vault-development-windows-x64
+          name: NEXVARY-Vault-1.0.0-rc.1-windows-x64
           path: |
             packages/*.exe
             packages/*.zip
