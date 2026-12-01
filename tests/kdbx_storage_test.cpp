@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "kdbx_storage.h"
+#include "vault_fixture.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QTemporaryDir>
+
+#include <thread>
+
+using namespace vault;
+using namespace vault_test;
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication app(argc, argv);
+    QTemporaryDir dir;
+    verify(dir.isValid(), "Could not create temporary test directory");
+    const auto path = [&](const char* name) {
+        return std::filesystem::path(dir.filePath(QString::fromUtf8(name)).toStdWString());
+    };
+    const auto read = [](const std::filesystem::path& file) {
+        QFile input(QString::fromStdWString(file.wstring()));
+        verify(input.open(QIODevice::ReadOnly), "Could not read encrypted fixture");
+        return input.readAll();
+    };
+    const auto write = [](const std::filesystem::path& file, const QByteArray& bytes) {
+        QFile output(QString::fromStdWString(file.wstring()));
+        verify(output.open(QIODevice::WriteOnly) && output.write(bytes) == bytes.size(), "Could not write corrupt fixture");
+    };
+
+    KdbxStorage storage;
+    VaultSession session(storage);
+    const auto master = syntheticSecret();
+    const auto password = syntheticSecret();
+    const auto wrong = master + "!";
+    const auto vaultFile = path("vault.kdbx");
+    const auto backupFile = path("backup.kdbx");
+    const auto restoredFile = path("restored.kdbx");
+    const auto damagedFile = path("damaged.kdbx");
+    verify(session.create(vaultFile, Secret(master)), "KDBX create failed");
+
+    AccountFields fields{"Synthetic account", "example.invalid", "synthetic user", "Work", "synthetic note"};
+    const auto id = session.add(fields, Secret(password));
+    verify(id.has_value(), "KDBX account save failed");
+    fields.category = "Personal";
+    verify(session.edit(*id, fields), "KDBX edit failed");
+    const auto saved = read(vaultFile);
+    verify(saved.startsWith(QByteArray::fromHex("03d9a29a67fb4bb501000400")), "Invalid KDBX 4.1 header");
+    verify(!saved.contains(QByteArray::fromStdString(password))
+           && !saved.contains(QByteArray::fromStdString(fields.title)), "Plaintext found in vault file");
+
+    const auto correct = [&](AccountId, SecretAction) -> std::optional<Secret> { return Secret(master); };
+    const auto incorrect = [&](AccountId, SecretAction) -> std::optional<Secret> { return Secret(wrong); };
+    unsigned int deliveries = 0;
+    const auto deliver = [&](SecretAction, std::span<const char> bytes) {
+        ++deliveries;
+        return std::ranges::equal(bytes, password);
+    };
+    verify(session.usePassword(*id, SecretAction::Reveal, correct, deliver) == SecretResult::Completed,
+           "KDBX master re-authentication failed after save");
+    verify(session.usePassword(*id, SecretAction::Copy, incorrect, deliver) == SecretResult::Denied
+           && deliveries == 1, "Incorrect KDBX master authorized a copy");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    verify(session.backup(backupFile, correct) == SecretResult::Completed && read(backupFile) == saved,
+           "Encrypted backup did not match committed image");
+    verify(session.backup(backupFile, correct) == SecretResult::Unavailable, "Backup overwrote an existing path");
+
+    KdbxStorage secondStorage;
+    VaultSession second(secondStorage);
+    verify(!second.open(vaultFile, Secret(master)), "Second writer acquired an open vault");
+    session.lock();
+    verify(!session.create(vaultFile, Secret(master)) && read(vaultFile) == saved, "Create overwrote existing file");
+    verify(!session.open(vaultFile, Secret(wrong)), "Wrong master opened vault");
+    verify(session.open(vaultFile, Secret(master)), "Correct master failed to reopen vault");
+    const auto found = session.search("Personal");
+    verify(found.size() == 1 && found.front().fields.notes == fields.notes, "Saved account was not read back");
+    verify(session.usePassword(found.front().id, SecretAction::Copy, correct, deliver) == SecretResult::Completed,
+           "Fresh authentication failed after reopen");
+
+    auto changed = saved;
+    changed.append('\0');
+    write(vaultFile, changed);
+    verify(!session.remove(found.front().id) && session.search().size() == 1
+           && read(vaultFile) == changed, "Failed write changed the in-memory state or overwrote an external change");
+    session.lock();
+    verify(!session.open(vaultFile, Secret(master)), "Trailing bytes were accepted");
+
+    auto truncated = saved;
+    truncated.chop(36);
+    write(damagedFile, truncated);
+    verify(!session.restore(damagedFile, restoredFile, Secret(master)), "Missing authenticated terminal block was accepted");
+    verify(!session.restore(backupFile, restoredFile, Secret(wrong)), "Wrong master restored a backup");
+    verify(session.restore(backupFile, restoredFile, Secret(master)), "Valid backup restore failed");
+    verify(read(restoredFile) == saved && session.open(restoredFile, Secret(master)), "Restored image did not reopen");
+    const auto restored = session.search();
+    verify(restored.size() == 1 && session.remove(restored.front().id) && session.search().empty(),
+           "Restored account could not be deleted");
+    session.lock();
+    verify(session.open(restoredFile, Secret(master)) && session.search().empty(), "Deletion did not persist");
+}

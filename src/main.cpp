@@ -1,4 +1,6 @@
 #include "password_generator.h"
+#include "kdbx_storage.h"
+#include "vault_page.h"
 #include "windows_session.h"
 
 #include <QApplication>
@@ -12,6 +14,8 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QStyle>
+#include <QTabWidget>
+#include <memory>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -22,9 +26,14 @@
 int main(int argc, char* argv[])
 {
     QApplication application(argc, argv);
+    application.setApplicationName(QStringLiteral("NEXVARY Vault"));
+    application.setOrganizationName(QStringLiteral("Nexvary Inc."));
     QApplication::setStyle(QStringLiteral("Fusion"));
     const QPalette light = application.palette();
 
+    vault::KdbxStorage storage;
+    vault::VaultSession vaultSession(storage);
+    vault::VaultPage* vaultPage = nullptr;
     QLabel* result = nullptr;
     QLabel* status = nullptr;
     QPushButton* copy = nullptr;
@@ -38,6 +47,9 @@ int main(int argc, char* argv[])
         }
     };
     vault::WindowsSession window([&] {
+        if (vaultPage) {
+            vaultPage->lock();
+        }
         lifetime.stop();
         clearResult();
         if (status) {
@@ -47,7 +59,17 @@ int main(int argc, char* argv[])
     window.setWindowTitle(QStringLiteral("NEXVARY Vault"));
     window.setMinimumWidth(420);
 
-    auto* layout = new QVBoxLayout(&window);
+    auto* root = new QVBoxLayout(&window);
+    auto* tabs = new QTabWidget(&window);
+    root->addWidget(tabs);
+    const auto page = std::make_unique<vault::VaultPage>(vaultSession,
+        [&](const QString& password) { return window.copyPassword(password); },
+        [&] { window.clearClipboard(); }, false, tabs);
+    vaultPage = page.get();
+    tabs->addTab(vaultPage, QStringLiteral("Vault"));
+    auto* generator = new QWidget(tabs);
+    tabs->addTab(generator, QStringLiteral("Generator"));
+    auto* layout = new QVBoxLayout(generator);
     layout->setContentsMargins(24, 24, 24, 24);
     layout->setSpacing(14);
 
@@ -113,8 +135,11 @@ int main(int argc, char* argv[])
     const auto setLanguage = [&] {
         const bool arabic = language->currentIndex() == 1;
         window.setLayoutDirection(arabic ? Qt::RightToLeft : Qt::LeftToRight);
-        notice->setText(arabic ? QStringLiteral("نسخة تطويرية. تتضمن مولّد كلمات المرور فقط.")
-                               : QStringLiteral("Development build. Password generator only."));
+        vaultPage->setArabic(arabic);
+        tabs->setTabText(0, arabic ? QStringLiteral("الخزنة") : QStringLiteral("Vault"));
+        tabs->setTabText(1, arabic ? QStringLiteral("المولّد") : QStringLiteral("Generator"));
+        notice->setText(arabic ? QStringLiteral("نسخة تطويرية للاختبار.")
+                               : QStringLiteral("Development build for testing."));
         languageLabel->setText(arabic ? QStringLiteral("اللغة") : QStringLiteral("Language"));
         lengthLabel->setText(arabic ? QStringLiteral("الطول") : QStringLiteral("Length"));
         theme->setText(arabic ? QStringLiteral("المظهر الليلي") : QStringLiteral("Dark theme"));
@@ -149,7 +174,7 @@ int main(int argc, char* argv[])
     });
 
     QObject::connect(copy, &QPushButton::clicked, &window, [&] {
-        const bool copied = window.copyGeneratedPassword(result->text());
+        const bool copied = window.copyPassword(result->text());
         const bool arabic = language->currentIndex() == 1;
         status->setText(copied
             ? (arabic ? QStringLiteral("نُسخت كلمة المرور.") : QStringLiteral("Password copied."))
@@ -174,6 +199,9 @@ int main(int argc, char* argv[])
 
     window.show();
     const auto args = application.arguments();
+    if (args.contains(QStringLiteral("--smoke-test")) || args.contains(QStringLiteral("--test-display-expiry"))) {
+        tabs->setCurrentWidget(generator);
+    }
     if (args.contains(QStringLiteral("--test-display-expiry"))) {
         generate->click();
         QEventLoop loop;

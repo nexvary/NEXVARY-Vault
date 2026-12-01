@@ -44,7 +44,7 @@ struct Account {
     AccountFields fields;
 };
 
-enum class SecretAction { Reveal, Copy };
+enum class SecretAction { Reveal, Copy, Backup };
 enum class SecretResult { Completed, Locked, Busy, Wait, Canceled, Denied, Unavailable };
 
 class VaultSession;
@@ -63,6 +63,9 @@ private:
     // Never replace an existing file when creating a vault.
     virtual bool create(const std::filesystem::path& path, const Secret& masterPassword) = 0;
     virtual void close() noexcept = 0;
+    virtual bool backup(const std::filesystem::path& destination) = 0;
+    virtual bool restore(const std::filesystem::path& source, const std::filesystem::path& destination,
+                         const Secret& password) = 0;
     virtual std::vector<Account> accounts() const = 0;
     virtual std::optional<AccountId> add(const AccountFields& fields, const Secret& password) = 0;
     // A null replacement preserves the current password without reading it into the UI.
@@ -91,6 +94,9 @@ public:
     [[nodiscard]] bool open(const std::filesystem::path& path, const Secret& masterPassword);
     [[nodiscard]] bool create(const std::filesystem::path& path, const Secret& masterPassword);
     void lock() noexcept;
+    [[nodiscard]] SecretResult backup(const std::filesystem::path& destination, const Prompt& prompt);
+    [[nodiscard]] bool restore(const std::filesystem::path& source, const std::filesystem::path& destination,
+                               const Secret& password);
     [[nodiscard]] bool isUnlocked() const;
     [[nodiscard]] std::vector<Account> search(std::string_view query = {}) const;
     [[nodiscard]] std::optional<AccountId> add(const AccountFields& fields, const Secret& password);
@@ -101,6 +107,8 @@ public:
         AccountId id, SecretAction action, const Prompt& prompt, const Deliver& deliver);
 
 private:
+    [[nodiscard]] SecretResult authorize(AccountId id, SecretAction action, const Prompt& prompt,
+                                         const std::function<bool()>& perform);
     [[nodiscard]] bool canUseAccounts() const;
     [[nodiscard]] bool start(const std::filesystem::path& path, const Secret& password, bool createNew);
 

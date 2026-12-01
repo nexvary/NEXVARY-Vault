@@ -56,6 +56,12 @@ private:
 
     void close() noexcept override {}
 
+    bool backup(const std::filesystem::path&) override { return false; }
+    bool restore(const std::filesystem::path&, const std::filesystem::path&, const Secret&) override
+    {
+        return false;
+    }
+
     std::vector<Account> accounts() const override
     {
         std::vector<Account> result;

@@ -12,7 +12,8 @@ public:
     ~WindowsSession() override;
 
     [[nodiscard]] bool registerSessionNotifications();
-    [[nodiscard]] bool copyGeneratedPassword(const QString& password);
+    [[nodiscard]] bool copyPassword(const QString& password);
+    void clearClipboard();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

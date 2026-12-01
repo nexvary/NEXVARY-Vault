@@ -112,13 +112,40 @@ bool VaultSession::remove(AccountId id)
 SecretResult VaultSession::usePassword(
     AccountId id, SecretAction action, const Prompt& prompt, const Deliver& deliver)
 {
+    if (!deliver || (action != SecretAction::Reveal && action != SecretAction::Copy)) {
+        return SecretResult::Unavailable;
+    }
+    return authorize(id, action, prompt, [&] {
+        const auto password = storage_.readPassword(id);
+        return password && deliver(action, password->bytes());
+    });
+}
+
+SecretResult VaultSession::backup(const std::filesystem::path& destination, const Prompt& prompt)
+{
+    if (destination.empty()) {
+        return SecretResult::Unavailable;
+    }
+    return authorize(0, SecretAction::Backup, prompt, [&] { return storage_.backup(destination); });
+}
+
+bool VaultSession::restore(const std::filesystem::path& source, const std::filesystem::path& destination,
+                           const Secret& password)
+{
+    return !unlocked_ && !inChallenge_ && !source.empty() && !destination.empty()
+        && !password.bytes().empty() && storage_.restore(source, destination, password);
+}
+
+SecretResult VaultSession::authorize(AccountId id, SecretAction action, const Prompt& prompt,
+                                     const std::function<bool()>& perform)
+{
     if (!unlocked_) {
         return SecretResult::Locked;
     }
     if (inChallenge_) {
         return SecretResult::Busy;
     }
-    if (!prompt || !deliver) {
+    if (!prompt) {
         return SecretResult::Unavailable;
     }
 
@@ -147,11 +174,7 @@ SecretResult VaultSession::usePassword(
     failures_ = 0;
     retryAfter_ = {};
 
-    const auto password = storage_.readPassword(id);
-    if (!password || !deliver(action, password->bytes())) {
-        return SecretResult::Unavailable;
-    }
-    return SecretResult::Completed;
+    return perform() ? SecretResult::Completed : SecretResult::Unavailable;
 }
 
 }

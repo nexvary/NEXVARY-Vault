@@ -24,12 +24,15 @@ public:
     ~VaultPage() override;
 
     void lock();
+    void setArabic(bool arabic);
 
 private:
     QString label(const char* english, const char* arabic) const;
     bool acceptDialog(QDialog& dialog);
     std::optional<Secret> promptMaster();
     void start(bool create);
+    void backup();
+    void restore();
     void refresh();
     void editSelected(bool create);
     void useSelected(SecretAction action);
@@ -47,6 +50,8 @@ private:
     QPushButton* create_;
     QPushButton* open_;
     QPushButton* lock_;
+    QPushButton* backup_;
+    QPushButton* restore_;
     QPushButton* add_;
     QPushButton* edit_;
     QPushButton* remove_;

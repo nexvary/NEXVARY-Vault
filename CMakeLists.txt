@@ -32,8 +32,18 @@ target_include_directories(vault_session PUBLIC src)
 add_library(vault_page STATIC src/vault_page.cpp)
 target_link_libraries(vault_page PUBLIC vault_session Qt6::Widgets)
 
+add_library(kdbx_storage STATIC src/kdbx_storage.cpp)
+target_include_directories(kdbx_storage SYSTEM PRIVATE "${keepassxc_SOURCE_DIR}/src" "${BOTAN_INCLUDE_DIR}")
+target_link_libraries(kdbx_storage PUBLIC vault_session PRIVATE keepassxc_core Qt6::Core bcrypt crypt32 ws2_32)
+target_link_libraries(NEXVARYVault PRIVATE kdbx_storage vault_page)
+
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(kdbx_storage_test tests/kdbx_storage_test.cpp)
+    target_link_libraries(kdbx_storage_test PRIVATE kdbx_storage Qt6::Core)
+    add_test(NAME kdbx_storage COMMAND kdbx_storage_test)
+    set_tests_properties(kdbx_storage PROPERTIES TIMEOUT 90)
+
     add_executable(vault_session_test tests/vault_session_test.cpp)
     target_link_libraries(vault_session_test PRIVATE vault_session)
     add_test(NAME vault_session COMMAND vault_session_test)

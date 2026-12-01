@@ -91,9 +91,9 @@ bool WindowsSession::registerSessionNotifications()
     return registered_;
 }
 
-bool WindowsSession::copyGeneratedPassword(const QString& password)
+bool WindowsSession::copyPassword(const QString& password)
 {
-    if (password.isEmpty() || password.size() > 128) {
+    if (password.isEmpty() || password.size() > 1024 * 1024 || password.contains(QChar(u'\0'))) {
         return false;
     }
 
@@ -123,6 +123,12 @@ bool WindowsSession::copyGeneratedPassword(const QString& password)
     clipboard_.start(30000);
     idle_.start();
     return true;
+}
+
+void WindowsSession::clearClipboard()
+{
+    clipboardRetries_ = 0;
+    clearOwnedClipboard();
 }
 
 void WindowsSession::clearOwnedClipboard()

@@ -40,7 +40,7 @@ int main(int argc, char** argv)
     window.show();
     const auto hwnd = reinterpret_cast<HWND>(window.winId());
 
-    if (!window.copyGeneratedPassword(secret) || clipboard->text() != secret) {
+    if (!window.copyPassword(secret) || clipboard->text() != secret) {
         return fail("Could not copy synthetic password");
     }
     SendMessageW(hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
@@ -51,7 +51,7 @@ int main(int argc, char** argv)
         return fail("Session lock did not remove owned clipboard text");
     }
 
-    if (!window.copyGeneratedPassword(secret)) {
+    if (!window.copyPassword(secret)) {
         return fail("Could not copy synthetic password for replacement test");
     }
     clipboard->setText(replacement);
@@ -64,7 +64,7 @@ int main(int argc, char** argv)
     }
 
     window.hide();
-    if (!window.copyGeneratedPassword(secret)) {
+    if (!window.copyPassword(secret)) {
         return fail("Could not copy synthetic password for expiry test");
     }
     waitForEvents(29000);

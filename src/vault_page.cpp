@@ -67,6 +67,8 @@ VaultPage::VaultPage(VaultSession& session, Copy copy, ClearCopy clearCopy, bool
     create_ = button(*files, label("Create vault", "إنشاء خزنة"));
     open_ = button(*files, label("Open vault", "فتح الخزنة"));
     lock_ = button(*files, label("Lock", "قفل"));
+    backup_ = button(*files, label("Backup", "نسخ احتياطي"));
+    restore_ = button(*files, label("Restore", "استعادة"));
     search_ = new QLineEdit(this);
     search_->setPlaceholderText(label("Search accounts", "البحث في الحسابات"));
     search_->setAccessibleName(search_->placeholderText());
@@ -105,6 +107,8 @@ VaultPage::VaultPage(VaultSession& session, Copy copy, ClearCopy clearCopy, bool
     connect(create_, &QPushButton::clicked, this, [this] { start(true); });
     connect(open_, &QPushButton::clicked, this, [this] { start(false); });
     connect(lock_, &QPushButton::clicked, this, &VaultPage::lock);
+    connect(backup_, &QPushButton::clicked, this, &VaultPage::backup);
+    connect(restore_, &QPushButton::clicked, this, &VaultPage::restore);
     connect(search_, &QLineEdit::textChanged, this, &VaultPage::refresh);
     connect(accounts_, &QTableWidget::itemSelectionChanged, this, &VaultPage::clearReveal);
     connect(add_, &QPushButton::clicked, this, [this] { editSelected(true); });
@@ -128,6 +132,27 @@ VaultPage::~VaultPage() { lock(); }
 QString VaultPage::label(const char* english, const char* arabic) const
 {
     return QString::fromUtf8(arabic_ ? arabic : english);
+}
+
+void VaultPage::setArabic(bool arabic)
+{
+    arabic_ = arabic;
+    setLayoutDirection(arabic ? Qt::RightToLeft : Qt::LeftToRight);
+    create_->setText(label("Create vault", "إنشاء خزنة"));
+    open_->setText(label("Open vault", "فتح الخزنة"));
+    lock_->setText(label("Lock", "قفل"));
+    backup_->setText(label("Backup", "نسخ احتياطي"));
+    restore_->setText(label("Restore", "استعادة"));
+    add_->setText(label("Add", "إضافة"));
+    edit_->setText(label("Edit", "تعديل"));
+    remove_->setText(label("Delete", "حذف"));
+    show_->setText(label("Reveal password", "إظهار كلمة المرور"));
+    copyButton_->setText(label("Copy password", "نسخ كلمة المرور"));
+    search_->setPlaceholderText(label("Search accounts", "البحث في الحسابات"));
+    search_->setAccessibleName(search_->placeholderText());
+    accounts_->setHorizontalHeaderLabels({label("Account", "الحساب"), label("Website", "الموقع"),
+        label("Username", "اسم المستخدم"), label("Category", "التصنيف")});
+    status_->clear();
 }
 
 void VaultPage::lock()
@@ -157,6 +182,8 @@ void VaultPage::refresh()
     const bool unlocked = session_.isUnlocked();
     create_->setEnabled(!unlocked);
     open_->setEnabled(!unlocked);
+    restore_->setEnabled(!unlocked);
+    backup_->setEnabled(unlocked);
     for (auto* control : {lock_, add_, edit_, remove_, show_, copyButton_}) {
         control->setEnabled(unlocked);
     }
@@ -233,6 +260,52 @@ void VaultPage::start(bool create)
     const bool opened = create ? session_.create(file, input) : session_.open(file, input);
     status_->setText(opened ? QString{} : label("Could not open or create vault.", "تعذّر فتح الخزنة أو إنشاؤها."));
     refresh();
+}
+
+void VaultPage::backup()
+{
+    clearReveal();
+    QDialog dialog(this);
+    dialog.setWindowTitle(label("Encrypted backup", "نسخة احتياطية مشفّرة"));
+    QFormLayout form(&dialog);
+    QLineEdit path(&dialog);
+    form.addRow(label("New backup file path", "مسار ملف النسخة الاحتياطية الجديد"), &path);
+    dialogButtons(dialog, form);
+    if (!acceptDialog(dialog) || path.text().isEmpty()) {
+        return;
+    }
+    const auto result = session_.backup(std::filesystem::path(path.text().toStdWString()),
+                                       [this](AccountId, SecretAction) { return promptMaster(); });
+    if (result == SecretResult::Canceled || result == SecretResult::Locked) {
+        return;
+    }
+    status_->setText(result == SecretResult::Completed
+        ? label("Encrypted backup saved.", "حُفظت النسخة الاحتياطية المشفّرة.")
+        : label("Backup failed. Check the password and destination.", "تعذّر النسخ الاحتياطي. تحقّق من كلمة المرور والمسار."));
+}
+
+void VaultPage::restore()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(label("Restore encrypted backup", "استعادة نسخة احتياطية مشفّرة"));
+    QFormLayout form(&dialog);
+    QLineEdit source(&dialog);
+    QLineEdit destination(&dialog);
+    QLineEdit password(&dialog);
+    passwordInput(password);
+    form.addRow(label("Backup file path", "مسار النسخة الاحتياطية"), &source);
+    form.addRow(label("New vault file path", "مسار ملف الخزنة الجديد"), &destination);
+    form.addRow(label("Backup master password", "كلمة المرور الرئيسية للنسخة الاحتياطية"), &password);
+    dialogButtons(dialog, form);
+    if (!acceptDialog(dialog)) {
+        password.clear();
+        return;
+    }
+    const auto input = readSecret(password);
+    const bool restored = session_.restore(std::filesystem::path(source.text().toStdWString()),
+        std::filesystem::path(destination.text().toStdWString()), input);
+    status_->setText(restored ? label("Vault restored. Open the new file.", "استُعيدت الخزنة. افتح الملف الجديد.")
+                             : label("Restore failed.", "تعذّرت الاستعادة."));
 }
 
 void VaultPage::editSelected(bool create)
