@@ -37,14 +37,18 @@ int main(int argc, char** argv)
     auto* clipboard = app.clipboard();
     const auto secret = QString::fromStdString(vault::generatePassword(32));
     const auto replacement = QString::fromStdString(vault::generatePassword(32));
+    window.show();
     const auto hwnd = reinterpret_cast<HWND>(window.winId());
 
     if (!window.copyGeneratedPassword(secret) || clipboard->text() != secret) {
         return fail("Could not copy synthetic password");
     }
     SendMessageW(hwnd, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
-    if (clearCount != 1 || !clipboard->text().isEmpty()) {
-        return fail("Session lock did not clear the display and owned clipboard");
+    if (clearCount != 1) {
+        return fail("The application did not handle the synthetic session lock");
+    }
+    if (IsClipboardFormatAvailable(CF_UNICODETEXT)) {
+        return fail("Session lock did not remove owned clipboard text");
     }
 
     if (!window.copyGeneratedPassword(secret)) {
@@ -52,10 +56,14 @@ int main(int argc, char** argv)
     }
     clipboard->setText(replacement);
     SendMessageW(hwnd, WM_POWERBROADCAST, PBT_APMSUSPEND, 0);
-    if (clearCount != 2 || clipboard->text() != replacement) {
-        return fail("Suspend did not preserve replacement clipboard contents");
+    if (clearCount != 2) {
+        return fail("The application did not handle the synthetic suspend");
+    }
+    if (clipboard->text() != replacement) {
+        return fail("Suspend erased replacement clipboard contents");
     }
 
+    window.hide();
     if (!window.copyGeneratedPassword(secret)) {
         return fail("Could not copy synthetic password for expiry test");
     }
@@ -64,7 +72,7 @@ int main(int argc, char** argv)
         return fail("Clipboard cleared before 30 seconds");
     }
     waitForEvents(2500);
-    if (!clipboard->text().isEmpty()) {
+    if (IsClipboardFormatAvailable(CF_UNICODETEXT)) {
         return fail("Clipboard remained after expiry");
     }
 

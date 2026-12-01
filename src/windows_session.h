@@ -26,7 +26,7 @@ private:
     std::function<void()> clearDisplay_;
     QTimer idle_;
     QTimer clipboard_;
-    unsigned long clipboardSequence_ = 0;
+    bool clipboardOwned_ = false;
     int clipboardRetries_ = 0;
     bool registered_ = false;
 };

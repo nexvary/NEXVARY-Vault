@@ -118,7 +118,7 @@ bool WindowsSession::copyGeneratedPassword(const QString& password)
 
     setClipboardPrivacyFlag(L"CanIncludeInClipboardHistory");
     setClipboardPrivacyFlag(L"CanUploadToCloudClipboard");
-    clipboardSequence_ = GetClipboardSequenceNumber();
+    clipboardOwned_ = true;
     clipboardRetries_ = 0;
     clipboard_.start(30000);
     idle_.start();
@@ -127,26 +127,20 @@ bool WindowsSession::copyGeneratedPassword(const QString& password)
 
 void WindowsSession::clearOwnedClipboard()
 {
-    if (clipboardSequence_ == 0) {
+    if (!clipboardOwned_) {
         return;
     }
-    const ClipboardAccess clipboard(reinterpret_cast<HWND>(winId()));
-    if (!clipboard.isOpen()) {
+    const auto window = reinterpret_cast<HWND>(winId());
+    const ClipboardAccess clipboard(window);
+    // A reader can cause Windows to synthesize additional clipboard formats.
+    // Check ownership under the clipboard lock so a replacement cannot race the clear.
+    if (!clipboard.isOpen() || (GetClipboardOwner() == window && !EmptyClipboard())) {
         if (++clipboardRetries_ <= 10) {
             clipboard_.start(100);
         }
         return;
     }
-
-    // Read the sequence while the clipboard is open so another process cannot
-    // replace its contents between the ownership check and the clear.
-    if (GetClipboardSequenceNumber() == clipboardSequence_ && !EmptyClipboard()) {
-        if (++clipboardRetries_ <= 10) {
-            clipboard_.start(100);
-        }
-        return;
-    }
-    clipboardSequence_ = 0;
+    clipboardOwned_ = false;
     clipboard_.stop();
 }
 
