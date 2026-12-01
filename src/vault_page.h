@@ -27,6 +27,7 @@ public:
 
 private:
     QString label(const char* english, const char* arabic) const;
+    bool acceptDialog(QDialog& dialog);
     std::optional<Secret> promptMaster();
     void start(bool create);
     void refresh();
@@ -53,7 +54,6 @@ private:
     QPushButton* copyButton_;
     std::vector<Account> rows_;
     QPointer<QDialog> activeDialog_;
-    std::uint64_t lockEpoch_ = 0;
 };
 
 }

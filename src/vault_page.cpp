@@ -3,7 +3,6 @@
 #include <QByteArray>
 #include <QDialog>
 #include <QDialogButtonBox>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -133,7 +132,6 @@ QString VaultPage::label(const char* english, const char* arabic) const
 
 void VaultPage::lock()
 {
-    ++lockEpoch_;
     session_.lock();
     if (activeDialog_) {
         activeDialog_->reject();
@@ -175,6 +173,14 @@ void VaultPage::refresh()
     }
 }
 
+bool VaultPage::acceptDialog(QDialog& dialog)
+{
+    activeDialog_ = &dialog;
+    const int decision = dialog.exec();
+    activeDialog_.clear();
+    return decision == QDialog::Accepted;
+}
+
 std::optional<Secret> VaultPage::promptMaster()
 {
     QDialog dialog(this);
@@ -185,10 +191,7 @@ std::optional<Secret> VaultPage::promptMaster()
     form.addRow(label("Master password", "كلمة المرور الرئيسية"), &input);
     dialogButtons(dialog, form);
     input.setFocus();
-    activeDialog_ = &dialog;
-    const int decision = dialog.exec();
-    activeDialog_.clear();
-    if (decision != QDialog::Accepted) {
+    if (!acceptDialog(dialog)) {
         input.clear();
         return std::nullopt;
     }
@@ -197,19 +200,37 @@ std::optional<Secret> VaultPage::promptMaster()
 
 void VaultPage::start(bool create)
 {
-    const auto epoch = lockEpoch_;
-    const auto title = create ? label("Create vault", "إنشاء خزنة") : label("Open vault", "فتح الخزنة");
-    const auto path = create ? QFileDialog::getSaveFileName(this, title, {}, QStringLiteral("KDBX (*.kdbx)"))
-                             : QFileDialog::getOpenFileName(this, title, {}, QStringLiteral("KDBX (*.kdbx)"));
-    if (path.isEmpty() || epoch != lockEpoch_) {
+    QDialog dialog(this);
+    dialog.setWindowTitle(create ? label("Create vault", "إنشاء خزنة") : label("Open vault", "فتح الخزنة"));
+    QFormLayout form(&dialog);
+    QLineEdit path(&dialog);
+    QLineEdit password(&dialog);
+    QLineEdit confirmation(&dialog);
+    passwordInput(password);
+    passwordInput(confirmation);
+    form.addRow(label("Full KDBX file path", "المسار الكامل لملف KDBX"), &path);
+    form.addRow(label("Master password", "كلمة المرور الرئيسية"), &password);
+    if (create) {
+        form.addRow(label("Confirm master password", "تأكيد كلمة المرور الرئيسية"), &confirmation);
+    } else {
+        confirmation.hide();
+    }
+    dialogButtons(dialog, form);
+    if (!acceptDialog(dialog)) {
+        password.clear();
+        confirmation.clear();
         return;
     }
-    const auto password = promptMaster();
-    if (!password || epoch != lockEpoch_) {
+    if (create && password.text() != confirmation.text()) {
+        password.clear();
+        confirmation.clear();
+        status_->setText(label("Master passwords did not match.", "كلمتا المرور الرئيسيتان غير متطابقتين."));
         return;
     }
-    const auto file = std::filesystem::path(path.toStdWString());
-    const bool opened = create ? session_.create(file, *password) : session_.open(file, *password);
+    confirmation.clear();
+    const auto input = readSecret(password);
+    const auto file = std::filesystem::path(path.text().toStdWString());
+    const bool opened = create ? session_.create(file, input) : session_.open(file, input);
     status_->setText(opened ? QString{} : label("Could not open or create vault.", "تعذّر فتح الخزنة أو إنشاؤها."));
     refresh();
 }
@@ -240,10 +261,7 @@ void VaultPage::editSelected(bool create)
     form.addRow(create ? label("Password", "كلمة المرور")
                        : label("New password (optional)", "كلمة مرور جديدة (اختياري)"), &password);
     dialogButtons(dialog, form);
-    activeDialog_ = &dialog;
-    const int decision = dialog.exec();
-    activeDialog_.clear();
-    if (decision != QDialog::Accepted) {
+    if (!acceptDialog(dialog)) {
         password.clear();
         return;
     }
