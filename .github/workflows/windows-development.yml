@@ -24,7 +24,12 @@ jobs:
           foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
             Invoke-WebRequest "https://raw.githubusercontent.com/qt/qtbase/v6.8.3/LICENSES/$license" -OutFile "build/qt-licenses/$license"
           }
-      - name: Configure and build
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: dependencies
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: vault-vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*.cmake') }}
+      - name: Configure
         env:
           VCPKG_FORCE_SYSTEM_BINARIES: '1'
         run: |
@@ -32,9 +37,14 @@ jobs:
           "NEXVARY Vault source: https://github.com/nexvary/NEXVARY-Vault/tree/$(git rev-parse HEAD)" |
             Set-Content build/SOURCE-REVISION.txt -Encoding ascii
           $toolchain = Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake'
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$toolchain" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build build --config Release
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "-DVCPKG_OVERLAY_TRIPLETS=$PWD/cmake/triplets" -DVCPKG_TARGET_TRIPLET=x64-nexvary-release -DCMAKE_CONFIGURATION_TYPES=Release
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 2
       - name: Package
