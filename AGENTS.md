@@ -6,7 +6,7 @@ Build a Windows-first offline password manager, **NEXVARY Vault**, with both ins
 ## Explicit owner requirements
 - Master password required to open the encrypted vault.
 - Every attempt to **show or copy** a stored password requires re-entering **the same master password**, even when the vault is already unlocked.
-- Passwords remain masked by default. Reveals expire automatically. No "remember this verification" or "skip next time" option.
+- Passwords remain masked by default. Reveals expire automatically after 60 seconds by default. No "remember this verification" or "skip next time" option.
 - Installed Windows edition and portable USB edition.
 - Arabic/English support.
 
