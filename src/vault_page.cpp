@@ -124,6 +124,13 @@ VaultPage::VaultPage(VaultSession& session, Copy copy, ClearCopy clearCopy, bool
     });
     connect(show_, &QPushButton::clicked, this, [this] { useSelected(SecretAction::Reveal); });
     connect(copyButton_, &QPushButton::clicked, this, [this] { useSelected(SecretAction::Copy); });
+    auto* mediaCheck = new QTimer(this);
+    connect(mediaCheck, &QTimer::timeout, this, [this] {
+        if (session_.isUnlocked() && !session_.checkAvailability()) {
+            lock();
+        }
+    });
+    mediaCheck->start(1000);
     refresh();
 }
 
@@ -276,7 +283,11 @@ void VaultPage::backup()
     }
     const auto result = session_.backup(std::filesystem::path(path.text().toStdWString()),
                                        [this](AccountId, SecretAction) { return promptMaster(); });
-    if (result == SecretResult::Canceled || result == SecretResult::Locked) {
+    if (result == SecretResult::Locked) {
+        lock();
+        return;
+    }
+    if (result == SecretResult::Canceled) {
         return;
     }
     status_->setText(result == SecretResult::Completed
@@ -366,7 +377,9 @@ void VaultPage::useSelected(SecretAction action)
         revealTimer_->start();
         return true;
     });
-    if (result == SecretResult::Denied || result == SecretResult::Wait) {
+    if (result == SecretResult::Locked) {
+        lock();
+    } else if (result == SecretResult::Denied || result == SecretResult::Wait) {
         status_->setText(label("Verification failed. Wait before trying again.",
                                "تعذّر التحقق. انتظر قبل المحاولة مجددًا."));
     } else if (result == SecretResult::Unavailable) {

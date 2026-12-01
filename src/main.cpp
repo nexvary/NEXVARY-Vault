@@ -33,7 +33,7 @@ int main(int argc, char* argv[])
     const QPalette light = application.palette();
 
     vault::KdbxStorage storage;
-    vault::VaultSession vaultSession(storage);
+    vault::VaultSession vaultSession(storage, &vault::WindowsSession::desktopUnlocked);
     vault::VaultPage* vaultPage = nullptr;
     QLabel* result = nullptr;
     QLabel* status = nullptr;

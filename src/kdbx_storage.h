@@ -16,6 +16,7 @@ private:
     bool open(const std::filesystem::path& path, const Secret& masterPassword) override;
     bool create(const std::filesystem::path& path, const Secret& masterPassword) override;
     void close() noexcept override;
+    bool available() const override;
     bool backup(const std::filesystem::path& destination) override;
     bool restore(const std::filesystem::path& source, const std::filesystem::path& destination,
                  const Secret& password) override;

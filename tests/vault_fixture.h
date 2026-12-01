@@ -55,6 +55,7 @@ private:
     }
 
     void close() noexcept override {}
+    bool available() const override { return true; }
 
     bool backup(const std::filesystem::path&) override { return false; }
     bool restore(const std::filesystem::path&, const std::filesystem::path&, const Secret&) override

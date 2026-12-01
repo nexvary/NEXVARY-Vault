@@ -12,6 +12,7 @@ public:
     ~WindowsSession() override;
 
     [[nodiscard]] bool registerSessionNotifications();
+    [[nodiscard]] static bool desktopUnlocked();
     [[nodiscard]] bool copyPassword(const QString& password);
     void clearClipboard();
 

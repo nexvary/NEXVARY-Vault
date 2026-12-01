@@ -63,6 +63,7 @@ private:
     // Never replace an existing file when creating a vault.
     virtual bool create(const std::filesystem::path& path, const Secret& masterPassword) = 0;
     virtual void close() noexcept = 0;
+    virtual bool available() const = 0;
     virtual bool backup(const std::filesystem::path& destination) = 0;
     virtual bool restore(const std::filesystem::path& source, const std::filesystem::path& destination,
                          const Secret& password) = 0;
@@ -86,7 +87,7 @@ public:
     // the visibility deadline and clipboard lifecycle.
     using Deliver = std::function<bool(SecretAction, std::span<const char>)>;
 
-    explicit VaultSession(VaultStorage& storage);
+    explicit VaultSession(VaultStorage& storage, std::function<bool()> desktopUnlocked = {});
     ~VaultSession();
     VaultSession(const VaultSession&) = delete;
     VaultSession& operator=(const VaultSession&) = delete;
@@ -94,6 +95,7 @@ public:
     [[nodiscard]] bool open(const std::filesystem::path& path, const Secret& masterPassword);
     [[nodiscard]] bool create(const std::filesystem::path& path, const Secret& masterPassword);
     void lock() noexcept;
+    [[nodiscard]] bool checkAvailability();
     [[nodiscard]] SecretResult backup(const std::filesystem::path& destination, const Prompt& prompt);
     [[nodiscard]] bool restore(const std::filesystem::path& source, const std::filesystem::path& destination,
                                const Secret& password);
@@ -113,6 +115,7 @@ private:
     [[nodiscard]] bool start(const std::filesystem::path& path, const Secret& password, bool createNew);
 
     VaultStorage& storage_;
+    std::function<bool()> desktopUnlocked_;
     bool unlocked_ = false;
     bool inChallenge_ = false;
     unsigned int failures_ = 0;

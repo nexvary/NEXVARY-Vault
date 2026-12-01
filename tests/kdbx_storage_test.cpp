@@ -6,6 +6,9 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
 #include <thread>
 
 using namespace vault;
@@ -77,6 +80,18 @@ int main(int argc, char* argv[])
     verify(found.size() == 1 && found.front().fields.notes == fields.notes, "Saved account was not read back");
     verify(session.usePassword(found.front().id, SecretAction::Copy, correct, deliver) == SecretResult::Completed,
            "Fresh authentication failed after reopen");
+
+    // Deny replacement while allowing the provider to read the original. This
+    // reaches QSaveFile::commit on Windows instead of failing the snapshot check.
+    const auto openHandle = CreateFileW(vaultFile.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                       OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    verify(openHandle != INVALID_HANDLE_VALUE, "Could not hold the original file open");
+    auto failedEdit = fields;
+    failedEdit.title = "This edit must not commit";
+    const bool editSucceeded = session.edit(found.front().id, failedEdit);
+    CloseHandle(openHandle);
+    verify(!editSucceeded && read(vaultFile) == saved && session.search().front().fields.title == fields.title,
+           "Sharing violation did not preserve live and on-disk data");
 
     auto changed = saved;
     changed.append('\0');

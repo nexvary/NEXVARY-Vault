@@ -1,6 +1,7 @@
 #include "vault_session.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -43,7 +44,10 @@ Secret::~Secret()
 
 std::span<const char> Secret::bytes() const { return bytes_; }
 
-VaultSession::VaultSession(VaultStorage& storage) : storage_(storage) {}
+VaultSession::VaultSession(VaultStorage& storage, std::function<bool()> desktopUnlocked)
+    : storage_(storage), desktopUnlocked_(std::move(desktopUnlocked))
+{
+}
 VaultSession::~VaultSession() { lock(); }
 
 bool VaultSession::start(const std::filesystem::path& path, const Secret& password, bool createNew)
@@ -71,6 +75,14 @@ void VaultSession::lock() noexcept
         unlocked_ = false;
         storage_.close();
     }
+}
+
+bool VaultSession::checkAvailability()
+{
+    if (unlocked_ && !storage_.available()) {
+        lock();
+    }
+    return unlocked_;
 }
 
 bool VaultSession::isUnlocked() const { return unlocked_; }
@@ -139,7 +151,7 @@ bool VaultSession::restore(const std::filesystem::path& source, const std::files
 SecretResult VaultSession::authorize(AccountId id, SecretAction action, const Prompt& prompt,
                                      const std::function<bool()>& perform)
 {
-    if (!unlocked_) {
+    if (!checkAvailability()) {
         return SecretResult::Locked;
     }
     if (inChallenge_) {
@@ -153,7 +165,7 @@ SecretResult VaultSession::authorize(AccountId id, SecretAction action, const Pr
     // Always prompt before looking up the account. A wrong password cannot
     // distinguish between a missing and an existing account.
     auto input = prompt(id, action);
-    if (!unlocked_) {
+    if (!checkAvailability()) {
         return SecretResult::Locked;
     }
     if (!input) {
@@ -171,6 +183,11 @@ SecretResult VaultSession::authorize(AccountId id, SecretAction action, const Pr
             + std::chrono::seconds(1U << (failures_ - 1U));
         return SecretResult::Denied;
     }
+    if (!checkAvailability() || (desktopUnlocked_ && !desktopUnlocked_())) {
+        lock();
+        return SecretResult::Locked;
+    }
+
     failures_ = 0;
     retryAfter_ = {};
 

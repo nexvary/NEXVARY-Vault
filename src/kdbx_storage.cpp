@@ -279,6 +279,11 @@ bool KdbxStorage::create(const std::filesystem::path& path, const Secret& passwo
 
 void KdbxStorage::close() noexcept { state_.reset(); }
 
+bool KdbxStorage::available() const
+{
+    return state_ && QFileInfo(state_->path).isFile();
+}
+
 bool KdbxStorage::backup(const std::filesystem::path& destination)
 {
     return state_ && writeNew(toQtPath(destination), state_->image);

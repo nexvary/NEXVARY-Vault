@@ -5,6 +5,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <dbt.h>
 #include <wtsapi32.h>
 
 #include <cstring>
@@ -91,6 +92,22 @@ bool WindowsSession::registerSessionNotifications()
     return registered_;
 }
 
+bool WindowsSession::desktopUnlocked()
+{
+    LPWSTR data = nullptr;
+    DWORD bytes = 0;
+    if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx,
+                                     &data, &bytes)) {
+        return false;
+    }
+    const auto* info = reinterpret_cast<const WTSINFOEXW*>(data);
+    const bool unlocked = info && bytes >= sizeof(WTSINFOEXW) && info->Level == 1
+        && info->Data.WTSInfoExLevel1.SessionState == WTSActive
+        && info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_UNLOCK;
+    WTSFreeMemory(data);
+    return unlocked;
+}
+
 bool WindowsSession::copyPassword(const QString& password)
 {
     if (password.isEmpty() || password.size() > 1024 * 1024 || password.contains(QChar(u'\0'))) {
@@ -174,7 +191,11 @@ bool WindowsSession::nativeEvent(const QByteArray& eventType, void* message, qin
             || msg.wParam == WTS_CONSOLE_DISCONNECT || msg.wParam == WTS_REMOTE_DISCONNECT);
     const bool suspend = msg.message == WM_POWERBROADCAST
         && (msg.wParam == PBT_APMSUSPEND || msg.wParam == PBT_APMRESUMEAUTOMATIC);
-    if (sessionEnds || suspend || msg.message == WM_QUERYENDSESSION) {
+    const auto* device = msg.message == WM_DEVICECHANGE && msg.wParam == DBT_DEVICEREMOVECOMPLETE
+        ? reinterpret_cast<const DEV_BROADCAST_HDR*>(msg.lParam) : nullptr;
+    const bool volumeRemoved = device && device->dbch_size >= sizeof(DEV_BROADCAST_HDR)
+        && device->dbch_devicetype == DBT_DEVTYP_VOLUME;
+    if (sessionEnds || suspend || volumeRemoved || msg.message == WM_QUERYENDSESSION) {
         clearSession();
     }
     return QWidget::nativeEvent(eventType, message, result);
