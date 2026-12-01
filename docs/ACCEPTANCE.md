@@ -29,3 +29,22 @@
 | NV-023 | Safe initial release, update and migration paths | PENDING | Version-pinned upgrade and rollback evidence |
 
 **Milestone policy:** Mark VERIFIED only when evidence from a known remote commit, build/test environment and acceptance case is linked. Document residual risks and failures. No acceptance percentage inflation from documentation-only changes.
+
+## Windows development evidence
+
+[Commit f82ce95](https://github.com/nexvary/NEXVARY-Vault/commit/f82ce9594acb583282fe6e6fbda369beccd742da) passed [Windows Server 2022 / MSVC CI](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46637145757) with `/W4 /WX`. CTest passed the generator length and alphabet checks, rejection of out-of-range lengths, and Qt startup and generation. The workflow verified the extracted portable app's local Qt/MSVC DLLs and license files, ran the portable app with the build Qt DLL/plugin paths removed, and ran the installed app after silent installation.
+
+| Acceptance items | Evidence and remaining work |
+| --- | --- |
+| NV-001–NV-008, NV-010–NV-012, NV-016–NV-017, NV-019 | PENDING. The storage integration, vault operations and their negative tests remain open. The generator display timer does not exercise stored-password reveal. |
+| NV-009 | PENDING. Generator checks passed. Account management, categorization and search remain open. |
+| NV-013–NV-015 | PENDING. Hosted development smoke tests passed. Still require clean Windows 10/11, physical removable media, disconnection and host trace testing. |
+| NV-018 | PENDING. English/Arabic, RTL/LTR and day/night controls are present in the generator. Screen reader and keyboard verification remain open. |
+| NV-020–NV-023 | PENDING. The development artifacts are unsigned. Signing, provenance, SBOM, security review, release/update/migration checks and runtime audit remain open. |
+
+[Download the installer, portable ZIP and SHA-256 manifest](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46637145757/artifacts/15481777641). The artifact was downloaded and its outer digest and both package hashes were checked against GitHub and the embedded manifest.
+
+| Development file | SHA-256 |
+| --- | --- |
+| NEXVARY-Vault-1.0.0-development-windows-x64.exe | `2213f7235fc2447f342a1515f519408934e0efbe3fa1ca0a8d20ac9fb9ac242a` |
+| NEXVARY-Vault-1.0.0-development-windows-x64.zip | `0e93151dac02bddc2f6f7d6b0edb00da2fc54930d4340d77b01db8d53b23739c` |
