@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QEventLoop>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QLabel>
@@ -28,11 +29,20 @@ int main(int argc, char* argv[])
     QLabel* status = nullptr;
     QPushButton* copy = nullptr;
     QTimer lifetime;
+    const auto clearResult = [&] {
+        if (result) {
+            result->clear();
+        }
+        if (copy) {
+            copy->setEnabled(false);
+        }
+    };
     vault::WindowsSession window([&] {
         lifetime.stop();
-        result->clear();
-        copy->setEnabled(false);
-        status->clear();
+        clearResult();
+        if (status) {
+            status->clear();
+        }
     });
     window.setWindowTitle(QStringLiteral("NEXVARY Vault"));
     window.setMinimumWidth(420);
@@ -97,10 +107,7 @@ int main(int argc, char* argv[])
     lifetime.setSingleShot(true);
     lifetime.setInterval(60000);
     lifetime.setTimerType(Qt::PreciseTimer);
-    QObject::connect(&lifetime, &QTimer::timeout, result, [=] {
-        result->clear();
-        copy->setEnabled(false);
-    });
+    QObject::connect(&lifetime, &QTimer::timeout, result, clearResult);
 
     const bool canMonitorSession = window.registerSessionNotifications();
     const auto setLanguage = [&] {
@@ -150,8 +157,7 @@ int main(int argc, char* argv[])
     });
 
     QObject::connect(generate, &QPushButton::clicked, &window, [&] {
-        result->clear();
-        copy->setEnabled(false);
+        clearResult();
         status->clear();
         try {
             auto password = vault::generatePassword(static_cast<std::size_t>(length->value()));
@@ -167,7 +173,20 @@ int main(int argc, char* argv[])
     });
 
     window.show();
-    if (application.arguments().contains(QStringLiteral("--smoke-test"))) {
+    const auto args = application.arguments();
+    if (args.contains(QStringLiteral("--test-display-expiry"))) {
+        generate->click();
+        QEventLoop loop;
+        QTimer::singleShot(59000, Qt::PreciseTimer, &loop, &QEventLoop::quit);
+        loop.exec();
+        if (!copy->isEnabled() || result->text().size() != length->value()) {
+            return 1;
+        }
+        QTimer::singleShot(2500, Qt::PreciseTimer, &loop, &QEventLoop::quit);
+        loop.exec();
+        return result->text().isEmpty() && !copy->isEnabled() ? 0 : 1;
+    }
+    if (args.contains(QStringLiteral("--smoke-test"))) {
         generate->click();
         if (result->text().size() != length->value()) {
             return 1;

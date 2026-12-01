@@ -68,7 +68,11 @@ int main(int argc, char** argv)
         return fail("Clipboard remained after expiry");
     }
 
-    waitForEvents(150000);
+    waitForEvents(147000);
+    if (clearCount != 2) {
+        return fail("Session cleared before three minutes of inactivity");
+    }
+    waitForEvents(3500);
     if (clearCount != 3) {
         return fail("Three-minute idle timer did not clear the session");
     }
