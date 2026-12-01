@@ -15,6 +15,13 @@ jobs:
         with:
           version: '6.8.3'
           arch: win64_msvc2022_64
+      - name: Fetch Qt license texts
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path build/qt-licenses -Force | Out-Null
+          foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/qt/qtbase/v6.8.3/LICENSES/$license" -OutFile "build/qt-licenses/$license"
+          }
       - name: Configure and build
         run: |
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -23,13 +30,7 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package
-        run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Path build/qt-licenses -Force | Out-Null
-          foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
-            Invoke-WebRequest "https://raw.githubusercontent.com/qt/qtbase/v6.8.3/LICENSES/$license" -OutFile "build/qt-licenses/$license"
-          }
-          cpack --config build/CPackConfig.cmake -C Release -B packages
+        run: cpack --config build/CPackConfig.cmake -C Release -B packages
       - name: Test Windows deployments and create SHA-256 manifest
         run: |
           $ErrorActionPreference = 'Stop'
@@ -38,6 +39,10 @@ jobs:
           Expand-Archive ($files | Where-Object Extension -eq '.zip').FullName portable-check
           $app = Get-ChildItem portable-check -Recurse -Filter NEXVARYVault.exe | Select-Object -First 1
           if (!$app) { throw 'Portable executable missing' }
+          $packageRoot = Split-Path $app.DirectoryName -Parent
+          foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
+            if (!(Test-Path (Join-Path $packageRoot "licenses/$license"))) { throw "Missing Qt license: $license" }
+          }
           $qtBin = Join-Path $env:QT_ROOT_DIR 'bin'
           $env:PATH = (($env:PATH -split ';') | Where-Object { $_.TrimEnd('\') -ne $qtBin.TrimEnd('\') }) -join ';'
           $process = Start-Process -FilePath $app.FullName -ArgumentList '--smoke-test' -PassThru
