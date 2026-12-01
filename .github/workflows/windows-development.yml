@@ -23,8 +23,14 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Package
-        run: cpack --config build/CPackConfig.cmake -C Release -B packages
-      - name: Test portable deployment and create SHA-256 manifest
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path build/qt-licenses -Force | Out-Null
+          foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/qt/qtbase/v6.8.3/LICENSES/$license" -OutFile "build/qt-licenses/$license"
+          }
+          cpack --config build/CPackConfig.cmake -C Release -B packages
+      - name: Test Windows deployments and create SHA-256 manifest
         run: |
           $ErrorActionPreference = 'Stop'
           $files = @(Get-ChildItem packages -File | Where-Object { $_.Extension -in '.exe', '.zip' })
@@ -37,6 +43,13 @@ jobs:
           $process = Start-Process -FilePath $app.FullName -ArgumentList '--smoke-test' -PassThru
           if (!$process.WaitForExit(20000)) { $process.Kill(); throw 'Portable smoke test timed out' }
           if ($process.ExitCode -ne 0) { throw "Portable smoke test failed: $($process.ExitCode)" }
+          $installer = $files | Where-Object Extension -eq '.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'NEXVARYVaultInstalled'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer failed: $($install.ExitCode)" }
+          $app = Start-Process -FilePath (Join-Path $destination 'bin/NEXVARYVault.exe') -ArgumentList '--smoke-test' -PassThru
+          if (!$app.WaitForExit(20000)) { $app.Kill(); throw 'Installed application timed out' }
+          if ($app.ExitCode -ne 0) { throw "Installed application failed: $($app.ExitCode)" }
           $files | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
           } | Set-Content packages/SHA256SUMS.txt -Encoding ascii
