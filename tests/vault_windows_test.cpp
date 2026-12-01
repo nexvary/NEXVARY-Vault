@@ -126,12 +126,18 @@ int main(int argc, char** argv)
 
     answer(master, true);
     action("Copy password")->click();
+    verify(app.clipboard()->text() == savedText, "First verified copy failed");
+    answer(master, true);
+    action("Copy password")->click();
     clock.restart();
     verify(app.clipboard()->text() == savedText, "Verified copy did not reach Windows clipboard");
     answer(master, true);
     action("Reveal password")->click();
+    verify(shown(), "First verified reveal failed");
+    answer(master, true);
+    action("Reveal password")->click();
     const auto revealTime = static_cast<int>(clock.elapsed());
-    verify(shown() && prompts == 4, "Reveal reused a previous challenge");
+    verify(shown() && prompts == 6, "Repeated reveal or copy reused a previous challenge");
     window.hide();
     // Hidden windows should not receive incidental desktop mouse movement.
     const auto revealTextPresent = [&] {

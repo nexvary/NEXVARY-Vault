@@ -92,8 +92,13 @@ bool WindowsSession::registerSessionNotifications()
     return registered_;
 }
 
-bool WindowsSession::desktopUnlocked()
+bool WindowsSession::disclosureAllowed() const
 {
+    // A synchronous KDF can finish after the idle deadline but before Qt
+    // dispatches the timeout. Treat a due timer as locked immediately.
+    if (idle_.remainingTime() <= 0) {
+        return false;
+    }
     LPWSTR data = nullptr;
     DWORD bytes = 0;
     if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx,
@@ -191,11 +196,8 @@ bool WindowsSession::nativeEvent(const QByteArray& eventType, void* message, qin
             || msg.wParam == WTS_CONSOLE_DISCONNECT || msg.wParam == WTS_REMOTE_DISCONNECT);
     const bool suspend = msg.message == WM_POWERBROADCAST
         && (msg.wParam == PBT_APMSUSPEND || msg.wParam == PBT_APMRESUMEAUTOMATIC);
-    const auto* device = msg.message == WM_DEVICECHANGE && msg.wParam == DBT_DEVICEREMOVECOMPLETE
-        ? reinterpret_cast<const DEV_BROADCAST_HDR*>(msg.lParam) : nullptr;
-    const bool volumeRemoved = device && device->dbch_size >= sizeof(DEV_BROADCAST_HDR)
-        && device->dbch_devicetype == DBT_DEVTYP_VOLUME;
-    if (sessionEnds || suspend || volumeRemoved || msg.message == WM_QUERYENDSESSION) {
+    const bool deviceRemoved = msg.message == WM_DEVICECHANGE && msg.wParam == DBT_DEVICEREMOVECOMPLETE;
+    if (sessionEnds || suspend || deviceRemoved || msg.message == WM_QUERYENDSESSION) {
         clearSession();
     }
     return QWidget::nativeEvent(eventType, message, result);

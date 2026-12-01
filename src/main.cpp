@@ -33,7 +33,8 @@ int main(int argc, char* argv[])
     const QPalette light = application.palette();
 
     vault::KdbxStorage storage;
-    vault::VaultSession vaultSession(storage, &vault::WindowsSession::desktopUnlocked);
+    vault::WindowsSession* nativeSession = nullptr;
+    vault::VaultSession vaultSession(storage, [&] { return nativeSession && nativeSession->disclosureAllowed(); });
     vault::VaultPage* vaultPage = nullptr;
     QLabel* result = nullptr;
     QLabel* status = nullptr;
@@ -57,6 +58,7 @@ int main(int argc, char* argv[])
             status->clear();
         }
     });
+    nativeSession = &window;
     window.setWindowTitle(QStringLiteral("NEXVARY Vault"));
     window.setMinimumWidth(420);
 
