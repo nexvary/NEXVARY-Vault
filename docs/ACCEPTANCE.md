@@ -14,7 +14,7 @@
 | NV-008 | KDF parameters, salts, RNG and nonce handling reviewed | PENDING | Dependency review and cryptographic test vectors |
 | NV-009 | Entry create/edit/delete, categories, search and generator | PENDING | UI tests, save/reopen tests |
 | NV-010 | Lock on idle (default 3m), sleep, workstation lock and explicit lock | PENDING | Windows lifecycle tests |
-| NV-011 | Reveal automatically re-masks (default 15s) | PENDING | Timing tests + lock races |
+| NV-011 | Reveal automatically re-masks (default 60s) | PENDING | Timing tests + lock races |
 | NV-012 | Best-effort clipboard clear (default 30s) and documented limitations | PENDING | Windows clipboard tests |
 | NV-013 | Installed Windows 10/11 x64 build works | PENDING | Hosted and physical Windows tests |
 | NV-014 | Portable USB edition works without installation | PENDING | USB/host traces/disconnect tests |
