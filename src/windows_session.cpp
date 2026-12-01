@@ -99,17 +99,17 @@ bool WindowsSession::disclosureAllowed() const
     if (idle_.remainingTime() <= 0) {
         return false;
     }
-    LPWSTR data = nullptr;
+    LPWSTR sessionInfo = nullptr;
     DWORD bytes = 0;
     if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfoEx,
-                                     &data, &bytes)) {
+                                     &sessionInfo, &bytes)) {
         return false;
     }
-    const auto* info = reinterpret_cast<const WTSINFOEXW*>(data);
+    const auto* info = reinterpret_cast<const WTSINFOEXW*>(sessionInfo);
     const bool unlocked = info && bytes >= sizeof(WTSINFOEXW) && info->Level == 1
         && info->Data.WTSInfoExLevel1.SessionState == WTSActive
         && info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_UNLOCK;
-    WTSFreeMemory(data);
+    WTSFreeMemory(sessionInfo);
     return unlocked;
 }
 
