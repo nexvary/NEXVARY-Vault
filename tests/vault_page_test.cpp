@@ -5,6 +5,7 @@
 #include <QDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
@@ -87,6 +88,15 @@ int main(int argc, char** argv)
     });
     button("Reveal password")->click();
     verify(!visible() && fixture.checks == 2, "A changed selection preserved an old challenge");
+
+    QTimer::singleShot(0, &page, [&] {
+        auto* confirmation = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        verify(confirmation && confirmation->text().contains(QStringLiteral("sample"))
+               && !confirmation->text().contains(savedText), "Unexpected deletion confirmation");
+        confirmation->defaultButton()->click();
+    });
+    button("Delete")->click();
+    verify(table->rowCount() == 1 && session.search().size() == 1, "Cancel changed the vault");
 
     QTimer::singleShot(0, &page, [&] { page.lock(); });
     button("Reveal password")->click();

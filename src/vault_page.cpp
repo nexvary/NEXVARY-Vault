@@ -3,11 +3,15 @@
 #include <QByteArray>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -77,6 +81,7 @@ VaultPage::VaultPage(VaultSession& session, Copy copy, ClearCopy clearCopy, bool
     accounts_->setHorizontalHeaderLabels({label("Account", "الحساب"), label("Website", "الموقع"),
         label("Username", "اسم المستخدم"), label("Category", "التصنيف")});
     accounts_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    accounts_->setAccessibleName(label("Accounts", "الحسابات"));
     accounts_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     accounts_->setSelectionMode(QAbstractItemView::SingleSelection);
     accounts_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -95,6 +100,9 @@ VaultPage::VaultPage(VaultSession& session, Copy copy, ClearCopy clearCopy, bool
     reveal_->setLayoutDirection(Qt::LeftToRight);
     reveal_->setWordWrap(true);
     layout->addWidget(reveal_);
+    state_ = new QLabel(this);
+    state_->setWordWrap(true);
+    layout->addWidget(state_);
     status_ = new QLabel(this);
     status_->setWordWrap(true);
     layout->addWidget(status_);
@@ -113,26 +121,21 @@ VaultPage::VaultPage(VaultSession& session, Copy copy, ClearCopy clearCopy, bool
     const auto selectionChanged = [this] {
         ++selectionRevision_;
         clearReveal();
+        updateSelectionActions();
     };
     connect(accounts_, &QTableWidget::itemSelectionChanged, this, selectionChanged);
     connect(accounts_, &QTableWidget::currentItemChanged, this, selectionChanged);
     connect(add_, &QPushButton::clicked, this, [this] { editSelected(true); });
     connect(edit_, &QPushButton::clicked, this, [this] { editSelected(false); });
-    connect(remove_, &QPushButton::clicked, this, [this] {
-        const int row = accounts_->currentRow();
-        if (row >= 0) {
-            if (!session_.remove(rows_.at(static_cast<std::size_t>(row)).id)) {
-                status_->setText(label("Could not delete account.", "تعذّر حذف الحساب."));
-            }
-            refresh();
-        }
-    });
+    connect(remove_, &QPushButton::clicked, this, &VaultPage::deleteSelected);
     connect(show_, &QPushButton::clicked, this, [this] { useSelected(SecretAction::Reveal); });
     connect(copyButton_, &QPushButton::clicked, this, [this] { useSelected(SecretAction::Copy); });
     auto* mediaCheck = new QTimer(this);
     connect(mediaCheck, &QTimer::timeout, this, [this] {
         if (session_.isUnlocked() && !session_.checkAvailability()) {
             lock();
+            status_->setText(label("Vault file unavailable. Reconnect the drive and reopen the vault.",
+                                   "ملف الخزنة غير متاح. أعد توصيل محرك الأقراص وافتح الخزنة."));
         }
     });
     mediaCheck->start(1000);
@@ -164,12 +167,17 @@ void VaultPage::setArabic(bool arabic)
     search_->setAccessibleName(search_->placeholderText());
     accounts_->setHorizontalHeaderLabels({label("Account", "الحساب"), label("Website", "الموقع"),
         label("Username", "اسم المستخدم"), label("Category", "التصنيف")});
+    accounts_->setAccessibleName(label("Accounts", "الحسابات"));
     status_->clear();
+    refresh();
 }
 
 void VaultPage::lock()
 {
     session_.lock();
+    if (filePicker_) {
+        filePicker_->reject();
+    }
     if (activeDialog_) {
         activeDialog_->reject();
     }
@@ -197,11 +205,11 @@ void VaultPage::refresh()
     open_->setEnabled(!unlocked);
     restore_->setEnabled(!unlocked);
     backup_->setEnabled(unlocked);
-    for (auto* control : {lock_, add_, edit_, remove_, show_, copyButton_}) {
-        control->setEnabled(unlocked);
-    }
+    lock_->setEnabled(unlocked);
+    add_->setEnabled(unlocked);
     search_->setEnabled(unlocked);
     rows_ = session_.search(search_->text().toStdString());
+    accounts_->clearSelection();
     accounts_->clearContents();
     accounts_->setRowCount(static_cast<int>(rows_.size()));
     for (int row = 0; row < accounts_->rowCount(); ++row) {
@@ -211,6 +219,68 @@ void VaultPage::refresh()
         accounts_->setItem(row, 2, new QTableWidgetItem(text(fields.username)));
         accounts_->setItem(row, 3, new QTableWidgetItem(text(fields.category)));
     }
+    if (!unlocked) {
+        state_->setText(label("Vault locked.", "الخزنة مقفلة."));
+    } else if (rows_.empty()) {
+        state_->setText(search_->text().isEmpty()
+            ? label("No accounts. Add an account to get started.", "لا توجد حسابات. أضف حسابًا للبدء.")
+            : label("No matching accounts.", "لا توجد حسابات مطابقة."));
+    } else {
+        state_->clear();
+    }
+    updateSelectionActions();
+}
+
+std::optional<AccountId> VaultPage::selectedAccount() const
+{
+    const int row = accounts_->currentRow();
+    if (row < 0 || static_cast<std::size_t>(row) >= rows_.size()
+        || !accounts_->selectionModel()->isRowSelected(row, QModelIndex())) {
+        return std::nullopt;
+    }
+    return rows_[static_cast<std::size_t>(row)].id;
+}
+
+void VaultPage::updateSelectionActions()
+{
+    const bool selected = session_.isUnlocked() && selectedAccount().has_value();
+    for (auto* control : {edit_, remove_, show_, copyButton_}) {
+        control->setEnabled(selected);
+    }
+}
+
+void VaultPage::addPathField(QFormLayout& form, const QString& caption, QLineEdit& path, bool newFile)
+{
+    auto* dialog = form.parentWidget();
+    auto* fieldLayout = new QHBoxLayout;
+    auto* browse = new QPushButton(label("Browse…", "استعراض…"), dialog);
+    browse->setAccessibleName(label("Browse for ", "استعراض: ") + caption);
+    path.setAccessibleName(caption);
+    path.setLayoutDirection(Qt::LeftToRight);
+    fieldLayout->addWidget(&path);
+    fieldLayout->addWidget(browse);
+    form.addRow(caption, fieldLayout);
+    connect(browse, &QPushButton::clicked, dialog, [this, dialog, &path, caption, newFile] {
+        if (filePicker_) {
+            return;
+        }
+        const auto directory = path.text().isEmpty()
+            ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+            : QFileInfo(path.text()).absolutePath();
+        QFileDialog picker(dialog, caption, directory, label("KDBX files (*.kdbx)", "ملفات KDBX (*.kdbx)"));
+        picker.setAcceptMode(newFile ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+        picker.setFileMode(newFile ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+        if (newFile) {
+            picker.setDefaultSuffix(QStringLiteral("kdbx"));
+            picker.setOption(QFileDialog::DontConfirmOverwrite);
+        }
+        filePicker_ = &picker;
+        const int result = picker.exec();
+        filePicker_.clear();
+        if (result == QDialog::Accepted && !picker.selectedFiles().isEmpty()) {
+            path.setText(picker.selectedFiles().front());
+        }
+    });
 }
 
 bool VaultPage::acceptDialog(QDialog& dialog)
@@ -251,7 +321,11 @@ void VaultPage::start(bool create)
     QLineEdit confirmation(&dialog);
     passwordInput(password);
     passwordInput(confirmation);
-    form.addRow(label("Full KDBX file path", "المسار الكامل لملف KDBX"), &path);
+    addPathField(form, label("KDBX file path", "مسار ملف KDBX"), path, create);
+    auto* pathHint = new QLabel(label("For portable use, choose a path on the USB drive.",
+                                      "للاستخدام المحمول، اختر مسارًا على محرك USB."), &dialog);
+    pathHint->setWordWrap(true);
+    form.addRow(pathHint);
     form.addRow(label("Master password", "كلمة المرور الرئيسية"), &password);
     if (create) {
         form.addRow(label("Confirm master password", "تأكيد كلمة المرور الرئيسية"), &confirmation);
@@ -285,7 +359,7 @@ void VaultPage::backup()
     dialog.setWindowTitle(label("Encrypted backup", "نسخة احتياطية مشفّرة"));
     QFormLayout form(&dialog);
     QLineEdit path(&dialog);
-    form.addRow(label("New backup file path", "مسار ملف النسخة الاحتياطية الجديد"), &path);
+    addPathField(form, label("New backup file path", "مسار ملف النسخة الاحتياطية الجديد"), path, true);
     dialogButtons(dialog, form);
     if (!acceptDialog(dialog) || path.text().isEmpty()) {
         return;
@@ -313,8 +387,8 @@ void VaultPage::restore()
     QLineEdit destination(&dialog);
     QLineEdit password(&dialog);
     passwordInput(password);
-    form.addRow(label("Backup file path", "مسار النسخة الاحتياطية"), &source);
-    form.addRow(label("New vault file path", "مسار ملف الخزنة الجديد"), &destination);
+    addPathField(form, label("Backup file path", "مسار النسخة الاحتياطية"), source, false);
+    addPathField(form, label("New vault file path", "مسار ملف الخزنة الجديد"), destination, true);
     form.addRow(label("Backup master password", "كلمة المرور الرئيسية للنسخة الاحتياطية"), &password);
     dialogButtons(dialog, form);
     if (!acceptDialog(dialog)) {
@@ -331,7 +405,7 @@ void VaultPage::restore()
 void VaultPage::editSelected(bool create)
 {
     const int row = accounts_->currentRow();
-    if (!create && row < 0) {
+    if (!create && !selectedAccount()) {
         return;
     }
     const Account account = create ? Account{} : rows_.at(static_cast<std::size_t>(row));
@@ -362,7 +436,37 @@ void VaultPage::editSelected(bool create)
     const auto secret = readSecret(password);
     const bool saved = create ? session_.add(fields, secret).has_value()
                               : session_.edit(account.id, fields, secret.bytes().empty() ? nullptr : &secret);
-    status_->setText(saved ? QString{} : label("Could not save account.", "تعذّر حفظ الحساب."));
+    status_->setText(saved ? QString{} : label(
+        "Could not save account. Check the account name, drive and available space.",
+        "تعذّر حفظ الحساب. تحقّق من اسم الحساب ومحرك الأقراص والمساحة المتاحة."));
+    refresh();
+}
+
+void VaultPage::deleteSelected()
+{
+    const auto id = selectedAccount();
+    if (!id) {
+        return;
+    }
+    const auto revision = selectionRevision_;
+    const auto& account = rows_.at(static_cast<std::size_t>(accounts_->currentRow()));
+    QMessageBox confirmation(QMessageBox::Question, label("Delete account", "حذف الحساب"),
+        label("Delete this account?\n%1", "هل تريد حذف هذا الحساب؟\n%1").arg(text(account.fields.title)),
+        QMessageBox::NoButton, this);
+    confirmation.setTextFormat(Qt::PlainText);
+    auto* cancel = confirmation.addButton(label("Cancel", "إلغاء"), QMessageBox::RejectRole);
+    auto* remove = confirmation.addButton(label("Delete", "حذف"), QMessageBox::DestructiveRole);
+    confirmation.setDefaultButton(cancel);
+    confirmation.setEscapeButton(cancel);
+    acceptDialog(confirmation);
+    if (confirmation.clickedButton() != remove || revision != selectionRevision_) {
+        return;
+    }
+    if (!session_.remove(*id)) {
+        status_->setText(label("Could not delete account.", "تعذّر حذف الحساب."));
+    } else {
+        status_->clear();
+    }
     refresh();
 }
 
@@ -370,13 +474,12 @@ void VaultPage::useSelected(SecretAction action)
 {
     clearReveal();
     status_->clear();
-    const int row = accounts_->currentRow();
-    if (row < 0) {
+    const auto id = selectedAccount();
+    if (!id) {
         return;
     }
-    const AccountId id = rows_.at(static_cast<std::size_t>(row)).id;
     const auto revision = selectionRevision_;
-    const auto result = session_.usePassword(id, action, [this, revision](AccountId, SecretAction) {
+    const auto result = session_.usePassword(*id, action, [this, revision](AccountId, SecretAction) {
         auto input = promptMaster();
         if (selectionRevision_ != revision) {
             input.reset();

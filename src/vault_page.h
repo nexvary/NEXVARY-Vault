@@ -7,6 +7,7 @@
 #include <functional>
 
 class QDialog;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -29,12 +30,16 @@ public:
 private:
     QString label(const char* english, const char* arabic) const;
     bool acceptDialog(QDialog& dialog);
+    void addPathField(QFormLayout& form, const QString& caption, QLineEdit& path, bool newFile);
+    void updateSelectionActions();
+    [[nodiscard]] std::optional<AccountId> selectedAccount() const;
     std::optional<Secret> promptMaster();
     void start(bool create);
     void backup();
     void restore();
     void refresh();
     void editSelected(bool create);
+    void deleteSelected();
     void useSelected(SecretAction action);
     void clearReveal();
 
@@ -45,6 +50,7 @@ private:
     QLineEdit* search_;
     QTableWidget* accounts_;
     QLabel* reveal_;
+    QLabel* state_;
     QLabel* status_;
     QTimer* revealTimer_;
     QPushButton* create_;
@@ -59,6 +65,7 @@ private:
     QPushButton* copyButton_;
     std::vector<Account> rows_;
     QPointer<QDialog> activeDialog_;
+    QPointer<QDialog> filePicker_;
     std::uint64_t selectionRevision_ = 0;
 };
 
