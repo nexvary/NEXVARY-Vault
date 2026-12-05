@@ -1,0 +1,146 @@
+name: Windows development build
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    outputs:
+      artifact-name: ${{ steps.packages.outputs.name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+      - name: Fetch Qt license texts
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path build/qt-licenses -Force | Out-Null
+          foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/qt/qtbase/v6.8.3/LICENSES/$license" -OutFile "build/qt-licenses/$license"
+          }
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: dependencies
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: vault-vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/*.cmake') }}
+      - name: Configure
+        env:
+          VCPKG_FORCE_SYSTEM_BINARIES: '1'
+        run: |
+          Get-Command cmake, ninja | Select-Object Name, Source
+          $sourceSha = git rev-parse HEAD
+          "NEXVARY_SOURCE_SHA=$sourceSha" >> $env:GITHUB_ENV
+          "NEXVARY Vault source: https://github.com/nexvary/NEXVARY-Vault/tree/$sourceSha" |
+            Set-Content build/SOURCE-REVISION.txt -Encoding ascii
+          $toolchain = Join-Path $env:VCPKG_INSTALLATION_ROOT 'scripts/buildsystems/vcpkg.cmake'
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "-DVCPKG_OVERLAY_TRIPLETS=$PWD/cmake/triplets" -DVCPKG_TARGET_TRIPLET=x64-nexvary-release -DCMAKE_CONFIGURATION_TYPES=Release
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --parallel 2
+      - name: Package
+        run: cpack --config build/CPackConfig.cmake -C Release -B packages
+      - name: Test Windows deployments and create SHA-256 manifest and SBOM
+        id: packages
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem packages -File | Where-Object { $_.Extension -in '.exe', '.zip' })
+          if ($files.Count -ne 2) { throw 'Expected one installer and one portable archive' }
+          Expand-Archive ($files | Where-Object Extension -eq '.zip').FullName portable-check
+          $app = Get-ChildItem portable-check -Recurse -Filter NEXVARYVault.exe | Select-Object -First 1
+          if (!$app) { throw 'Portable executable missing' }
+          $packageRoot = Split-Path $app.DirectoryName -Parent
+          foreach ($required in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'SOURCE-REVISION.txt',
+              'licenses/KeePassXC/COPYING', 'licenses/botan/copyright', 'licenses/libqrencode/copyright',
+              'licenses/minizip/copyright', 'licenses/zlib/copyright')) {
+            if (!(Test-Path (Join-Path $packageRoot $required))) { throw "Missing redistribution notice: $required" }
+          }
+          foreach ($license in @('LGPL-3.0-only.txt', 'GPL-3.0-only.txt')) {
+            if (!(Test-Path (Join-Path $packageRoot "licenses/$license"))) { throw "Missing Qt license: $license" }
+          }
+          foreach ($runtime in @('Qt6Widgets.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            if (!(Test-Path (Join-Path $app.DirectoryName $runtime))) { throw "Missing app-local runtime: $runtime" }
+          }
+          foreach ($optional in @('D3Dcompiler_47.dll', 'opengl32sw.dll')) {
+            if (Test-Path (Join-Path $app.DirectoryName $optional)) { throw "Unexpected optional runtime: $optional" }
+          }
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH -ErrorAction SilentlyContinue
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $process = Start-Process -FilePath $app.FullName -ArgumentList '--smoke-test' -PassThru
+          if (!$process.WaitForExit(20000)) { $process.Kill(); throw 'Portable smoke test timed out' }
+          if ($process.ExitCode -ne 0) { throw "Portable smoke test failed: $($process.ExitCode)" }
+          $installer = $files | Where-Object Extension -eq '.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'NEXVARYVaultInstalled'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer failed: $($install.ExitCode)" }
+          $app = Start-Process -FilePath (Join-Path $destination 'bin/NEXVARYVault.exe') -ArgumentList '--smoke-test' -PassThru
+          if (!$app.WaitForExit(20000)) { $app.Kill(); throw 'Installed application timed out' }
+          if ($app.ExitCode -ne 0) { throw "Installed application failed: $($app.ExitCode)" }
+          ./.github/scripts/New-Sbom.ps1 -Payload $packageRoot -InstallerRoot $destination -PackageDirectory packages -Revision $env:NEXVARY_SOURCE_SHA
+          "name=$($installer.BaseName)" >> $env:GITHUB_OUTPUT
+          $files | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content packages/SHA256SUMS.txt -Encoding ascii
+          Get-Content packages/SHA256SUMS.txt | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          @($installer.FullName, (Join-Path $destination 'bin/NEXVARYVault.exe')) | ForEach-Object {
+            $signature = Get-AuthenticodeSignature -FilePath $_
+            "$([IO.Path]::GetFileName($_)) Authenticode: $($signature.Status)"
+          } | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ steps.packages.outputs.name }}
+          path: |
+            packages/*.exe
+            packages/*.zip
+            packages/SHA256SUMS.txt
+            packages/SBOM.spdx.json
+            build/SOURCE-REVISION.txt
+            THIRD-PARTY-NOTICES.md
+          if-no-files-found: error
+
+  downloaded-deployments:
+    needs: windows
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.windows.outputs.artifact-name }}
+          path: candidate
+      - name: Verify downloaded packages on a fresh Windows runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($line in Get-Content candidate/packages/SHA256SUMS.txt) {
+            $expected, $name = $line -split '  ', 2
+            $file = Join-Path candidate/packages $name
+            if ((Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant() -ne $expected) {
+              throw "Downloaded package hash mismatch: $name"
+            }
+          }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $portable = Get-ChildItem candidate/packages -Filter '*.zip'
+          Expand-Archive $portable.FullName portable-downloaded
+          $app = Get-ChildItem portable-downloaded -Recurse -Filter NEXVARYVault.exe
+          $installer = Get-ChildItem candidate/packages -Filter '*.exe'
+          $destination = Join-Path $env:RUNNER_TEMP 'NEXVARY Vault Downloaded'
+          $install = Start-Process $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Downloaded installer failed: $($install.ExitCode)" }
+          foreach ($executable in @($app.FullName, (Join-Path $destination 'bin/NEXVARYVault.exe'))) {
+            $process = Start-Process $executable -ArgumentList '--smoke-test' -PassThru
+            if (!$process.WaitForExit(20000)) { $process.Kill(); throw "Smoke test timed out: $executable" }
+            if ($process.ExitCode -ne 0) { throw "Smoke test failed: $executable" }
+          }
