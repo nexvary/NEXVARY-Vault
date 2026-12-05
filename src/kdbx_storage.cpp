@@ -131,6 +131,15 @@ QByteArray encode(Database& db)
     return output.data();
 }
 
+bool flushEncrypted(QFileDevice& file)
+{
+    if (!file.flush()) {
+        return false;
+    }
+    const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(file.handle()));
+    return handle != INVALID_HANDLE_VALUE && FlushFileBuffers(handle) != FALSE;
+}
+
 bool writeNew(const QString& destination, const QByteArray& image)
 {
     if (image.isEmpty() || QFileInfo::exists(destination)) {
@@ -138,11 +147,7 @@ bool writeNew(const QString& destination, const QByteArray& image)
     }
     const auto folder = QFileInfo(destination).absolutePath();
     QTemporaryFile staging(QDir(folder).filePath(QStringLiteral(".nexvary-XXXXXX")));
-    if (!staging.open() || staging.write(image) != image.size() || !staging.flush()) {
-        return false;
-    }
-    const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(staging.handle()));
-    if (handle == INVALID_HANDLE_VALUE || !FlushFileBuffers(handle)) {
+    if (!staging.open() || staging.write(image) != image.size() || !flushEncrypted(staging)) {
         return false;
     }
     if (!staging.rename(destination)) {
@@ -197,13 +202,13 @@ struct KdbxStorage::State {
             return false;
         }
         const auto encrypted = encode(*staged);
-        if (encrypted.isEmpty() || readEncrypted(path) != image) {
+        if (encrypted.isEmpty()) {
             return false;
         }
         QSaveFile transaction(path);
         transaction.setDirectWriteFallback(false);
         if (!transaction.open(QIODevice::WriteOnly) || transaction.write(encrypted) != encrypted.size()
-            || !transaction.commit()) {
+            || !flushEncrypted(transaction) || readEncrypted(path) != image || !transaction.commit()) {
             return false;
         }
         db = std::move(staged);

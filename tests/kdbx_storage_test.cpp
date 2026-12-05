@@ -3,6 +3,7 @@
 #include "vault_fixture.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -37,9 +38,13 @@ int main(int argc, char* argv[])
     const auto master = syntheticSecret();
     const auto password = syntheticSecret();
     const auto wrong = master + "!";
-    const auto vaultFile = path("vault.kdbx");
+    const auto vaultFile = path("خزنة الاختبار.kdbx");
     const auto backupFile = path("backup.kdbx");
-    const auto restoredFile = path("restored.kdbx");
+    const auto restoreDirectory = dir.filePath(QStringLiteral("%1/%1/%1").arg(QString(90, u'x')));
+    verify(QDir().mkpath(restoreDirectory), "Could not create a long Windows directory");
+    const auto restoredFile = std::filesystem::path(
+        QDir(restoreDirectory).filePath(QStringLiteral("خزنة مستعادة.kdbx")).toStdWString());
+    verify(restoredFile.native().size() > 260, "Restore fixture path was not longer than MAX_PATH");
     const auto damagedFile = path("damaged.kdbx");
     verify(session.create(vaultFile, Secret(master)), "KDBX create failed");
 
@@ -101,6 +106,12 @@ int main(int argc, char* argv[])
     session.lock();
     verify(!session.open(vaultFile, Secret(master)), "Trailing bytes were accepted");
 
+    auto unsupported = saved;
+    unsupported[8] = 0; // Change the minor version to KDBX 4.0.
+    write(damagedFile, unsupported);
+    verify(!session.open(damagedFile, Secret(master)), "Unsupported KDBX minor version opened");
+    verify(!session.restore(damagedFile, restoredFile, Secret(master)), "Unsupported KDBX minor version restored");
+
     auto tampered = saved;
     const auto ciphertextByte = tampered.size() - 37; // Immediately before the final 36-byte HMAC block.
     tampered[ciphertextByte] = static_cast<char>(tampered.at(ciphertextByte) ^ 1);
@@ -113,10 +124,15 @@ int main(int argc, char* argv[])
     verify(!session.restore(damagedFile, restoredFile, Secret(master)), "Missing authenticated terminal block was accepted");
     verify(!session.restore(backupFile, restoredFile, Secret(wrong)), "Wrong master restored a backup");
     verify(session.restore(backupFile, restoredFile, Secret(master)), "Valid backup restore failed");
-    verify(read(restoredFile) == saved && session.open(restoredFile, Secret(master)), "Restored image did not reopen");
-    const auto restored = session.search();
-    verify(restored.size() == 1 && session.remove(restored.front().id) && session.search().empty(),
-           "Restored account could not be deleted");
-    session.lock();
+    verify(read(restoredFile) == saved && second.open(restoredFile, Secret(master)), "Restored image did not reopen");
+    const auto restored = second.search();
+    verify(restored.size() == 1 && restored.front().fields.title == fields.title
+           && restored.front().fields.website == fields.website && restored.front().fields.username == fields.username
+           && restored.front().fields.category == fields.category && restored.front().fields.notes == fields.notes,
+           "Restored account metadata differs");
+    verify(second.usePassword(restored.front().id, SecretAction::Reveal, correct, deliver) == SecretResult::Completed,
+           "Restored account password differs");
+    verify(second.remove(restored.front().id) && second.search().empty(), "Restored account could not be deleted");
+    second.lock();
     verify(session.open(restoredFile, Secret(master)) && session.search().empty(), "Deletion did not persist");
 }
