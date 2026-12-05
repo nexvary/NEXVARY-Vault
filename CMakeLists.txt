@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 project(NEXVARYVault VERSION 1.0.0 LANGUAGES C CXX)
+set(NEXVARY_RC_VERSION "${PROJECT_VERSION}-rc.2")
 
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "This development build targets Windows x64 with MSVC.")
@@ -25,6 +26,7 @@ target_link_libraries(windows_session PUBLIC Qt6::Widgets PRIVATE wtsapi32)
 
 qt_add_executable(NEXVARYVault WIN32 src/main.cpp)
 target_link_libraries(NEXVARYVault PRIVATE password_generator windows_session)
+target_compile_definitions(NEXVARYVault PRIVATE NEXVARY_RC_VERSION="${NEXVARY_RC_VERSION}")
 
 add_library(vault_session STATIC src/vault_session.cpp)
 target_include_directories(vault_session PUBLIC src)
@@ -96,7 +98,7 @@ endif()
 set(CPACK_PACKAGE_NAME "NEXVARY Vault Release Candidate")
 set(CPACK_PACKAGE_VENDOR "Nexvary Inc.")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
-set(CPACK_PACKAGE_FILE_NAME "NEXVARY-Vault-${PROJECT_VERSION}-rc.1-windows-x64")
+set(CPACK_PACKAGE_FILE_NAME "NEXVARY-Vault-${NEXVARY_RC_VERSION}-windows-x64")
 set(CPACK_NSIS_DISPLAY_NAME "NEXVARY Vault Release Candidate")
 set(CPACK_PACKAGE_EXECUTABLES "NEXVARYVault;NEXVARY Vault Release Candidate")
 set(CPACK_GENERATOR "NSIS;ZIP")
