@@ -59,6 +59,7 @@ private:
     QPushButton* copyButton_;
     std::vector<Account> rows_;
     QPointer<QDialog> activeDialog_;
+    std::uint64_t selectionRevision_ = 0;
 };
 
 }

@@ -177,15 +177,15 @@ SecretResult VaultSession::authorize(AccountId id, SecretAction action, const Pr
 
     const bool verified = storage_.verifyMasterPassword(*input);
     input.reset();
+    if (!checkAvailability() || (desktopUnlocked_ && !desktopUnlocked_())) {
+        lock();
+        return SecretResult::Locked;
+    }
     if (!verified) {
         failures_ = std::min(failures_ + 1U, 5U);
         retryAfter_ = std::chrono::steady_clock::now()
             + std::chrono::seconds(1U << (failures_ - 1U));
         return SecretResult::Denied;
-    }
-    if (!checkAvailability() || (desktopUnlocked_ && !desktopUnlocked_())) {
-        lock();
-        return SecretResult::Locked;
     }
 
     failures_ = 0;

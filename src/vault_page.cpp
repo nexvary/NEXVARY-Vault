@@ -110,7 +110,12 @@ VaultPage::VaultPage(VaultSession& session, Copy copy, ClearCopy clearCopy, bool
     connect(backup_, &QPushButton::clicked, this, &VaultPage::backup);
     connect(restore_, &QPushButton::clicked, this, &VaultPage::restore);
     connect(search_, &QLineEdit::textChanged, this, &VaultPage::refresh);
-    connect(accounts_, &QTableWidget::itemSelectionChanged, this, &VaultPage::clearReveal);
+    const auto selectionChanged = [this] {
+        ++selectionRevision_;
+        clearReveal();
+    };
+    connect(accounts_, &QTableWidget::itemSelectionChanged, this, selectionChanged);
+    connect(accounts_, &QTableWidget::currentItemChanged, this, selectionChanged);
     connect(add_, &QPushButton::clicked, this, [this] { editSelected(true); });
     connect(edit_, &QPushButton::clicked, this, [this] { editSelected(false); });
     connect(remove_, &QPushButton::clicked, this, [this] {
@@ -185,6 +190,7 @@ void VaultPage::clearReveal()
 
 void VaultPage::refresh()
 {
+    ++selectionRevision_;
     clearReveal();
     const bool unlocked = session_.isUnlocked();
     create_->setEnabled(!unlocked);
@@ -209,6 +215,9 @@ void VaultPage::refresh()
 
 bool VaultPage::acceptDialog(QDialog& dialog)
 {
+    if (activeDialog_) {
+        return false;
+    }
     activeDialog_ = &dialog;
     const int decision = dialog.exec();
     activeDialog_.clear();
@@ -366,8 +375,13 @@ void VaultPage::useSelected(SecretAction action)
         return;
     }
     const AccountId id = rows_.at(static_cast<std::size_t>(row)).id;
-    const auto result = session_.usePassword(id, action, [this](AccountId, SecretAction) {
-        return promptMaster();
+    const auto revision = selectionRevision_;
+    const auto result = session_.usePassword(id, action, [this, revision](AccountId, SecretAction) {
+        auto input = promptMaster();
+        if (selectionRevision_ != revision) {
+            input.reset();
+        }
+        return input;
     }, [this](SecretAction operation, std::span<const char> bytes) {
         const auto password = QString::fromUtf8(bytes.data(), static_cast<qsizetype>(bytes.size()));
         if (operation == SecretAction::Copy) {

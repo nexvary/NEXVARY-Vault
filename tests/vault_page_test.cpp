@@ -77,6 +77,17 @@ int main(int argc, char** argv)
     button("Copy password")->click();
     verify(copies == 1 && fixture.checks == 2, "Fresh copy did not verify independently");
 
+    QTimer::singleShot(0, &page, [&] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        verify(dialog, "Expected a master-password dialog before selection changed");
+        table->clearSelection();
+        table->selectRow(0);
+        dialog->findChild<QLineEdit*>()->setText(QString::fromStdString(master));
+        dialog->accept();
+    });
+    button("Reveal password")->click();
+    verify(!visible() && fixture.checks == 2, "A changed selection preserved an old challenge");
+
     QTimer::singleShot(0, &page, [&] { page.lock(); });
     button("Reveal password")->click();
     verify(!visible() && !session.isUnlocked() && fixture.checks == 2 && table->rowCount() == 0,
