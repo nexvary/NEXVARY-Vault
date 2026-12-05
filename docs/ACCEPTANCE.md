@@ -30,6 +30,13 @@
 
 **Milestone policy:** Mark VERIFIED only when evidence from a known remote commit, build/test environment and acceptance case is linked. Document residual risks and failures. No acceptance percentage inflation from documentation-only changes.
 
+### Baseline rebuild and package inspection, December 5, 2026
+
+[Run 46710603291, attempt 2](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46710603291/attempts/2) passed 8 of 8 CTest cases on Windows Server 2022 with MSVC /W4 /WX. The workflow checked out PR merge commit `a78d542d787c3666df01f3fecf7bcaad717f83b8`. Its source tree `c260a227bf1ca48d423a02060a122d8bd3038017` matched the pinned development head. Its [artifact](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46710603291/artifacts/15917276535) matched the GitHub digest and both inner checksums. New PR builds explicitly check out the pull request head and record the actual revision in the manifest.
+
+The [original push artifact](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46710591561/artifacts/15521987603) recorded exact source revision `d9df85b690b120f5acaf388ebf49e0c411d9cb0b`. Outer and inner SHA-256 comparisons passed. On Linux, p7zip-compatible 7-Zip extraction and ZIP extraction matched the SHA-256 of 74 shared payload files. The original installer and packaged application PE files had empty certificate directories. The package included Qt's optional software OpenGL rasterizer and the Direct3D compiler. The candidate omits those optional binaries and checks their absence in deployment CI. The baseline package digests identify specific builds.
+
+
 ## Historical Windows development evidence — December 1, 2026
 
 [Commit f82ce95](https://github.com/nexvary/NEXVARY-Vault/commit/f82ce9594acb583282fe6e6fbda369beccd742da) passed [Windows Server 2022 / MSVC CI](https://github.com/nexvary/NEXVARY-Vault/actions/runs/46637145757) with `/W4 /WX`. CTest passed the generator length and alphabet checks, rejection of out-of-range lengths, and Qt startup and generation. The workflow verified the extracted portable app's local Qt/MSVC DLLs and license files, ran the portable app with the build Qt DLL/plugin paths removed, and ran the installed app after silent installation.
