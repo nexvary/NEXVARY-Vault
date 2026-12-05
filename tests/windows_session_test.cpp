@@ -10,7 +10,9 @@
 #include <windows.h>
 #include <wtsapi32.h>
 
+#include <future>
 #include <iostream>
+#include <thread>
 
 namespace {
 
@@ -61,6 +63,26 @@ int main(int argc, char** argv)
     }
     if (clipboard->text() != replacement) {
         return fail("Suspend erased replacement clipboard contents");
+    }
+
+    std::promise<bool> acquired;
+    std::promise<void> release;
+    auto acquiredResult = acquired.get_future();
+    auto releaseSignal = release.get_future();
+    std::jthread owner([&] {
+        const bool opened = OpenClipboard(nullptr) != FALSE;
+        acquired.set_value(opened);
+        if (opened) {
+            releaseSignal.wait();
+            CloseClipboard();
+        }
+    });
+    const bool held = acquiredResult.get();
+    const bool copied = held && window.copyPassword(secret);
+    release.set_value();
+    owner.join();
+    if (!held || copied || clipboard->text() != replacement) {
+        return fail("A busy clipboard did not reject copy while preserving its existing contents");
     }
 
     window.hide();

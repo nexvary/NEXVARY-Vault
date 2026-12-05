@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 
 #define WIN32_LEAN_AND_MEAN
@@ -135,4 +136,21 @@ int main(int argc, char* argv[])
     verify(second.remove(restored.front().id) && second.search().empty(), "Restored account could not be deleted");
     second.lock();
     verify(session.open(restoredFile, Secret(master)) && session.search().empty(), "Deletion did not persist");
+    session.lock();
+
+    // A separate pinned KeePassXC CLI process must open the NEXVARY backup.
+    // Supply the generated master on stdin and request only database metadata.
+    const auto cli = app.arguments().value(1);
+    verify(!cli.isEmpty(), "Pass the pinned keepassxc-cli executable path");
+    QProcess compatibility;
+    compatibility.start(cli, {QStringLiteral("db-info"), QStringLiteral("--quiet"),
+        QString::fromStdWString(backupFile.wstring())});
+    verify(compatibility.waitForStarted(5000), "Could not start the pinned KeePassXC CLI");
+    const auto input = QByteArray::fromStdString(master) + '\n';
+    verify(compatibility.write(input) == input.size(), "Could not supply the synthetic master to the CLI");
+    compatibility.closeWriteChannel();
+    verify(compatibility.waitForFinished(20000) && compatibility.exitStatus() == QProcess::NormalExit
+           && compatibility.exitCode() == 0, "Pinned KeePassXC CLI could not open the NEXVARY backup");
+    const auto info = compatibility.readAllStandardOutput();
+    verify(info.contains("AES") && info.contains("Argon2id"), "Unexpected KDBX profile in KeePassXC CLI");
 }

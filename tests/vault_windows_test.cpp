@@ -170,6 +170,13 @@ int main(int argc, char** argv)
     desktopUnlocked = true;
     reopen();
 
+    QTimer::singleShot(0, &body, [&] {
+        SendMessageW(reinterpret_cast<HWND>(window.winId()), WM_POWERBROADCAST, PBT_APMSUSPEND, 0);
+    });
+    action("Reveal password")->click();
+    verify(!session.isUnlocked() && !shown(), "Suspend did not cancel the password prompt");
+    reopen();
+
     const auto mediaImage = folder.filePath(QStringLiteral("detached.kdbx"));
     QTimer::singleShot(0, &body, [&] {
         verify(QFile::rename(file, mediaImage), "Could not simulate unavailable vault path");
