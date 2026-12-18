@@ -2,9 +2,19 @@
 #include "kdbx_storage.h"
 #include "vault_fixture.h"
 
+#include "core/Database.h"
+#include "core/Group.h"
+#include "crypto/kdf/Argon2Kdf.h"
+#include "format/Kdbx4Reader.h"
+#include "format/Kdbx4Writer.h"
+#include "keys/CompositeKey.h"
+#include "keys/PasswordKey.h"
+
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QTemporaryDir>
 
@@ -15,6 +25,61 @@
 
 using namespace vault;
 using namespace vault_test;
+
+namespace {
+
+struct ProfileFixture {
+    const char* filename;
+    Database::CompressionAlgorithm compression = Database::CompressionNone;
+    quint64 memoryKiB = 64ULL * 1024;
+    int iterations = 3;
+    quint32 lanes = 2;
+};
+
+void writeProfileFixture(const std::filesystem::path& path, const ProfileFixture& profile,
+                         const std::string& master)
+{
+    auto kdf = QSharedPointer<Argon2Kdf>::create(Argon2Kdf::Type::Argon2id);
+    verify(kdf->setVersion(0x13) && kdf->setMemory(profile.memoryKiB)
+           && kdf->setRounds(profile.iterations) && kdf->setParallelism(profile.lanes),
+           "Invalid KeePassXC fixture parameters");
+
+    Database db;
+    db.setCipher(KeePass2::CIPHER_AES256);
+    db.setCompressionAlgorithm(profile.compression);
+    db.rootGroup()->setUuid(QUuid::createUuid());
+    db.setKdf(kdf);
+    db.setFormatVersion(KeePass2::FILE_VERSION_4_1);
+    auto key = QSharedPointer<CompositeKey>::create();
+    key->addKey(QSharedPointer<PasswordKey>::create(QString::fromStdString(master)));
+    verify(db.setKey(key, false, false, false), "Could not set the fixture key");
+
+    QBuffer image;
+    Kdbx4Writer writer;
+    verify(image.open(QIODevice::ReadWrite) && writer.writeDatabase(&image, &db) && image.seek(0),
+           "Could not write encrypted profile fixture");
+
+    // Confirm the pinned reader authenticates the file without the application profile checks.
+    quint32 sig1 = 0, sig2 = 0, version = 0;
+    Database reopened;
+    Kdbx4Reader reader;
+    const bool authenticated = KdbxReader::readMagicNumbers(&image, sig1, sig2, version)
+        && version == KeePass2::FILE_VERSION_4_1 && reader.readDatabase(&image, key, &reopened);
+    verify(authenticated,
+           qPrintable(QStringLiteral("KeePassXC could not open %1: %2")
+                          .arg(QString::fromLatin1(profile.filename), reader.errorString())));
+    const auto reopenedKdf = reopened.kdf().dynamicCast<Argon2Kdf>();
+    verify(reopenedKdf && reopenedKdf->type() == Argon2Kdf::Type::Argon2id
+           && reopenedKdf->memory() == profile.memoryKiB && reopenedKdf->rounds() == profile.iterations
+           && reopenedKdf->parallelism() == profile.lanes && reopened.compressionAlgorithm() == profile.compression,
+           "KeePassXC changed the requested fixture profile");
+
+    QFile file(QString::fromStdWString(path.wstring()));
+    verify(file.open(QIODevice::WriteOnly) && file.write(image.data()) == image.size() && file.flush(),
+           "Could not save encrypted profile fixture");
+}
+
+}
 
 int main(int argc, char* argv[])
 {
@@ -123,6 +188,26 @@ int main(int argc, char* argv[])
     truncated.chop(36);
     write(damagedFile, truncated);
     verify(!session.restore(damagedFile, restoredFile, Secret(master)), "Missing authenticated terminal block was accepted");
+
+    const ProfileFixture rejectedProfiles[] = {
+        {"compressed.kdbx", Database::CompressionGZip},
+        {"memory-below-minimum.kdbx", Database::CompressionNone, 64ULL * 1024 - 1},
+        {"memory-above-maximum.kdbx", Database::CompressionNone, 256ULL * 1024 + 1},
+        {"iterations-below-minimum.kdbx", Database::CompressionNone, 64ULL * 1024, 1},
+        {"iterations-above-maximum.kdbx", Database::CompressionNone, 64ULL * 1024, 11},
+        {"lanes-above-maximum.kdbx", Database::CompressionNone, 64ULL * 1024, 3, 9},
+    };
+    const auto rejectedRestore = path("rejected-restore.kdbx");
+    for (const auto& profile : rejectedProfiles) {
+        const auto fixture = path(profile.filename);
+        writeProfileFixture(fixture, profile, master);
+        verify(!session.open(fixture, Secret(master)) && !session.isUnlocked(),
+               qPrintable(QStringLiteral("Opened unsupported profile: %1").arg(QString::fromLatin1(profile.filename))));
+        verify(!session.restore(fixture, rejectedRestore, Secret(master))
+               && !QFileInfo::exists(QString::fromStdWString(rejectedRestore.wstring())),
+               qPrintable(QStringLiteral("Restored unsupported profile: %1").arg(QString::fromLatin1(profile.filename))));
+    }
+
     verify(!session.restore(backupFile, restoredFile, Secret(wrong)), "Wrong master restored a backup");
     verify(session.restore(backupFile, restoredFile, Secret(master)), "Valid backup restore failed");
     verify(read(restoredFile) == saved && second.open(restoredFile, Secret(master)), "Restored image did not reopen");
