@@ -50,6 +50,41 @@ jobs:
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
       - name: Build
         run: cmake --build build --config Release --parallel
+      - name: Test disk-full save and recovery on disposable volumes
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($fs in @('NTFS', 'exFAT')) {
+            $label = 'NVQA' + [guid]::NewGuid().ToString('N').Substring(0, 6)
+            $disk = Join-Path $env:RUNNER_TEMP "$label.vhd"
+            $script = Join-Path $env:RUNNER_TEMP "$label.txt"
+            try {
+              @(
+                "create vdisk file=`"$disk`" maximum=96 type=expandable"
+                "select vdisk file=`"$disk`""
+                'attach vdisk'
+                'create partition primary'
+                "format fs=$fs quick label=$label"
+                'assign'
+              ) | Set-Content -LiteralPath $script -Encoding ascii
+              diskpart /s $script
+              if ($LASTEXITCODE -ne 0) { throw "DiskPart failed for $fs" }
+              $volume = Get-Volume -FileSystemLabel $label
+              if ($volume.FileSystem -ne $fs -or !$volume.DriveLetter -or $volume.Size -gt 128MB) {
+                throw "Could not identify the disposable $fs volume"
+              }
+              & ./build/Release/kdbx_storage_test.exe --full-test-volume "$($volume.DriveLetter):/"
+              if ($LASTEXITCODE -ne 0) { throw "Disk-full save and recovery failed on $fs" }
+            } finally {
+              if (Test-Path -LiteralPath $disk) {
+                @("select vdisk file=`"$disk`"", 'detach vdisk') |
+                  Set-Content -LiteralPath $script -Encoding ascii
+                diskpart /s $script
+                if ($LASTEXITCODE -ne 0) { throw "Could not detach the disposable $fs volume" }
+                Remove-Item -LiteralPath $disk
+              }
+              Remove-Item -LiteralPath $script -ErrorAction SilentlyContinue
+            }
+          }
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 2
       - name: Package

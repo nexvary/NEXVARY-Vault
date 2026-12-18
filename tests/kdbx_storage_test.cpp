@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QStorageInfo>
 #include <QProcess>
 #include <QTemporaryDir>
 
@@ -79,11 +80,84 @@ void writeProfileFixture(const std::filesystem::path& path, const ProfileFixture
            "Could not save encrypted profile fixture");
 }
 
+void verifyFullVolume(const QString& root)
+{
+    QTemporaryDir volumeFiles(QDir(root).filePath(QStringLiteral("nexvary-full-XXXXXX")));
+    QTemporaryDir recoveryFiles;
+    verify(volumeFiles.isValid() && recoveryFiles.isValid(), "Could not create disk-full fixtures");
+    const auto path = [](const QTemporaryDir& directory, const QString& name) {
+        return std::filesystem::path(directory.filePath(name).toStdWString());
+    };
+    const auto original = path(volumeFiles, QStringLiteral("original.kdbx"));
+    const auto backup = path(recoveryFiles, QStringLiteral("backup.kdbx"));
+    const auto restore = path(volumeFiles, QStringLiteral("restored.kdbx"));
+    const auto master = syntheticSecret();
+    const auto password = syntheticSecret();
+    const auto prompt = [&](AccountId, SecretAction) -> std::optional<Secret> { return Secret(master); };
+
+    KdbxStorage storage;
+    VaultSession session(storage);
+    verify(session.create(original, Secret(master)), "Could not create vault on the test volume");
+    AccountFields fields{"Committed account", "example.invalid", "synthetic user", "Test", std::string(1024 * 1024, 'x')};
+    const auto id = session.add(fields, Secret(password));
+    verify(id.has_value(), "Could not save the baseline account");
+    verify(session.backup(backup, prompt) == SecretResult::Completed, "Could not back up the baseline vault");
+
+    QFile diskFill(volumeFiles.filePath(QStringLiteral("disk-fill.bin")));
+    verify(diskFill.open(QIODevice::WriteOnly | QIODevice::Unbuffered), "Could not open the disk fill file");
+    const QByteArray block(64 * 1024, 'x');
+    while (diskFill.write(block) == block.size()) {
+    }
+    diskFill.close();
+    const QStorageInfo full(root);
+    verify(full.bytesAvailable() >= 0 && full.bytesAvailable() < block.size(), "Test volume did not run out of space");
+
+    auto changed = fields;
+    changed.title = "Uncommitted edit";
+    verify(!session.edit(*id, changed), "Save unexpectedly succeeded on the full volume");
+    const auto active = session.search();
+    verify(active.size() == 1 && active.front().fields.title == fields.title, "Failed save changed the active account");
+    session.lock();
+    verify(!session.restore(backup, restore, Secret(master))
+           && !QFileInfo::exists(QString::fromStdWString(restore.wstring())), "Failed restore left a destination file");
+
+    verify(diskFill.remove(), "Could not free space on the test volume");
+    QFile originalFile(QString::fromStdWString(original.wstring()));
+    QFile backupFile(QString::fromStdWString(backup.wstring()));
+    verify(originalFile.open(QIODevice::ReadOnly) && backupFile.open(QIODevice::ReadOnly)
+           && originalFile.readAll() == backupFile.readAll(), "Failed save changed the committed ciphertext");
+    verify(session.open(original, Secret(master)), "Committed vault did not reopen after freeing space");
+    const auto reopened = session.search();
+    verify(reopened.size() == 1 && reopened.front().fields.title == fields.title, "Reopened vault lost the committed account");
+    session.lock();
+    verify(session.restore(backup, restore, Secret(master)) && session.open(restore, Secret(master)),
+           "Could not restore and open the backup after freeing space");
+    const auto restored = session.search();
+    verify(restored.size() == 1 && restored.front().fields.title == fields.title
+           && restored.front().fields.notes == fields.notes, "Restored vault lost committed account data");
+    verify(session.usePassword(restored.front().id, SecretAction::Reveal, prompt,
+                               [&](SecretAction, std::span<const char> bytes) { return std::ranges::equal(bytes, password); })
+               == SecretResult::Completed,
+           "Restored vault lost the committed password");
+    qInfo("Disk-full save and recovery passed on %s", full.fileSystemType().constData());
+}
+
 }
 
 int main(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
+    if (app.arguments().value(1) == QStringLiteral("--full-test-volume")) {
+        verify(app.arguments().size() == 3, "Specify the root of a disposable test volume");
+        const auto root = app.arguments().at(2);
+        const QStorageInfo volume(root);
+        verify(volume.isValid() && volume.isReady() && !volume.isRoot() && volume.rootPath() == QDir::fromNativeSeparators(root)
+               && volume.bytesTotal() > 0 && volume.bytesTotal() <= 128LL * 1024 * 1024
+               && volume.name().startsWith(QStringLiteral("NVQA")),
+               "Disk-full testing requires a disposable CI volume");
+        verifyFullVolume(root);
+        return 0;
+    }
     QTemporaryDir dir;
     verify(dir.isValid(), "Could not create temporary test directory");
     const auto path = [&](const char* name) {
